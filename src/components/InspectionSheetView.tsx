@@ -76,13 +76,19 @@ export function InspectionSheetBody({ sheet }: { sheet: SheetData }) {
   if (finalSigner || signImageRef || mainSig?.image_data) {
     cells[primary] = { ...cells[primary], name: finalSigner, imageRef: signImageRef || null, imageData: mainSig?.image_data || null }
   }
+  let firstSigned = true
   for (const ln0 of approvalLines) {
     if (!ln0.signer && !ln0.image_ref && !ln0.image_data) continue
+    const isFirst = firstSigned
+    firstSigned = false
     const ln = { ...ln0, title: customTitles.length && line.some((c) => c.title === (ln0.title || '').trim()) ? (ln0.title || '').trim() : titleFor({ name: sheet.schoolName }, ln0.title || '') } // [126] 기관: 행정실장→팀장·교장→과장 ([178] 바꾼 직책은 그대로)
     const cell = { title: ln.title, name: ln.signer || '', imageRef: ln.image_ref || null, imageData: ln.image_data || null }
     // [129] 직책 없이 '확인자'로만 들어온 서명(현장앱 주서명 사본)은 별도 '확인자' 칸을 만들지 않는다 —
     //       담당자(주확인자) 칸이 비어 있을 때만 그 칸에 넣고, 이미 서명이 있으면 중복이므로 버린다.
-    if (!ln.title || ln.title === '확인자') {
+    // 현장앱은 첫 서명 칸을 주서명으로도 보낸다 — 직책 칸에 이름을 적는 등 확인자 라인에 없는 직책으로 온
+    //       첫 서명이 주서명과 같은 사람이면 주서명 사본이므로 칸을 따로 만들지 않는다(4칸 방지).
+    const mainCopy = isFirst && !cells.some((c) => c.title === ln.title) && (ln.signer || '') === (finalSigner || '')
+    if (!ln.title || ln.title === '확인자' || mainCopy) {
       const pc = cells[primary]
       if (pc && !(pc.name || pc.imageRef || pc.imageData)) cells[primary] = { ...cell, title: pc.title }
       continue

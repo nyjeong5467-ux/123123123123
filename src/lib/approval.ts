@@ -49,11 +49,13 @@ export const primaryIdx = (line: { title: string }[]) => Math.max(0, line.findIn
 // [126] 기관 직책 변환 — 학교식 직책으로 저장된 기관 확인자(구 기본값·현장앱 제출분)를 기관 직책으로
 const AGENCY_TITLE: Record<string, string> = { 안전담당자: '담당자', 행정실장: '팀장', 행정주무관: '담당자', 교감: '팀장', 교장: '과장', 원감: '팀장', 원장: '과장' }
 const SCHOOL_HEAD = new Set(['교장', '원장'])
-/** 직책 표시명 — 공통: 안전담당자→담당자 / 기관: 행정실장→팀장, 교장→과장 등 */
+/** 직책 표시명 — 공통: 안전담당자·담당→담당자 / 기관: 행정실장→팀장, 교장→과장 등
+ *  ('담당'은 현장앱에서 직접 입력한 칸 — 담당자와 같은 칸으로 본다. 현장앱 approval_rules.dart 와 같은 규칙) */
 export function titleFor(org: OrgLike, title: string): string {
-  const t = (title ?? '').trim()
+  let t = (title ?? '').trim()
+  if (t === '담당' || t === '안전담당자') t = '담당자'
   if (orgKindOf(org) === 'agency') return AGENCY_TITLE[t] ?? t
-  return t === '안전담당자' ? '담당자' : t
+  return t
 }
 
 /** 서버 응답 정리 — 최대 3단계, 직책명 정리(학교/기관), 비어 있으면 학교/기관 기본값.
