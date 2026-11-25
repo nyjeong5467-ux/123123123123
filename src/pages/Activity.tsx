@@ -19,6 +19,7 @@ import { DevicesPanel } from '../features/activity/devices'
 import { HistoryPanel } from '../features/activity/history'
 import '../styles/billingws.css'
 import '../styles/activity.css'
+import { can } from '../lib/perms'
 
 // ── 워크스페이스 탭 모델 ──
 type FixedKind = 'daily' | 'week' | 'month' | 'history' | 'users' | 'schools' | 'onsite' | 'consent' | 'devices' | 'ledger'
@@ -95,7 +96,7 @@ export function Activity() {
   useEffect(() => {
     let alive = true
     api<Me>('/auth/me')
-      .then((d) => { if (alive) setMe(isAdminRole(d?.role) ? { role: d.role } : 'denied') })
+      .then((d) => { if (alive) setMe(can(d, 'activity') ? { role: d.role } : 'denied') })
       .catch(() => { if (alive) setMe('denied') })
     return () => { alive = false }
   }, [])

@@ -142,7 +142,9 @@ export function InspectionMailModal(p: {
           to: to.trim(),
           subject: subject.trim(),
           body,
-          attachments: [{ name: pdf.name, content_base64: pdf.base64 }],
+          // 서버가 받는 이름은 b64 — 종전의 content_base64 는 거부돼 메일이 아예 안 나갔다(11-24 수정).
+          attachments: [{ name: pdf.name, b64: pdf.base64 }],
+          module: 'inspection',
         }),
       })
       setSent(`전송 완료 — ${to.trim()} (첨부 ${pdf.name})`)

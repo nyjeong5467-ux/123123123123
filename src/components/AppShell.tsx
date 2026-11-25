@@ -36,6 +36,7 @@ import {
 import { useTheme } from '../lib/theme'
 import { useAuth } from '../lib/auth'
 import { api } from '../lib/api'
+import { LawFab } from './LawFab'
 
 type SchoolLite = { id: string; name: string; address?: string }
 
@@ -71,46 +72,78 @@ const NAV_GROUPS: { title: string; hqOnly?: boolean; items: NavItem[] }[] = [
         { Icon: Siren, label: '산업재해', to: '/accidents', module: 'accidents' },
         { Icon: Scale, label: '법령 검색', to: '/law' },
       ] },
-      { Icon: Mail, label: '메일함', to: '/mail', hqOnly: true },
+      // 메일함은 전 직원용(11-24) — 조사원도 본인 메일 연동·학교 메일 발송에 쓴다. 관리자 전용으로 숨겨져 있었다.
+      { Icon: Mail, label: '메일함', to: '/mail' },
     ],
   },
   {
     title: '운영', hqOnly: true,
     items: [
-      { Icon: LayoutDashboard, label: '경영 현황', to: '/ledger' },
-      { Icon: ReceiptText, label: '세금계산서', to: '/billing' },
-      { Icon: Globe, label: '홈페이지 콘텐츠', to: '/ledger?tab=content' },
+      { Icon: LayoutDashboard, label: '경영 현황', to: '/ledger', module: 'ledger' },
+      { Icon: ReceiptText, label: '세금계산서', to: '/billing', module: 'billing' },
+      { Icon: Globe, label: '홈페이지 콘텐츠', to: '/ledger?tab=content', module: 'adm_content' },
     ],
   },
   {
     title: '인사·근무', hqOnly: true,
     items: [
-      { Icon: ScrollText, label: '직원 이력', to: '/ledger?tab=history' },
-      { Icon: CalendarRange, label: '근무 종합관리표', to: '/ledger?tab=schedule' },
-      { Icon: Footprints, label: '활동 현황', to: '/activity' },
+      { Icon: ScrollText, label: '직원 이력', to: '/ledger?tab=history', module: 'adm_history' },
+      { Icon: CalendarRange, label: '근무 종합관리표', to: '/ledger?tab=schedule', module: 'ops' },
+      { Icon: Footprints, label: '활동 현황', to: '/activity', module: 'adm_activity' },
     ],
   },
   {
     title: '시스템 관리', hqOnly: true,
     items: [
-      { Icon: TabletSmartphone, label: '현장 앱 관리', to: '/ledger?tab=app' },
-      { Icon: CloudUpload, label: '교육청 전송', to: '/ledger?tab=eduoffice' },
-      { Icon: Settings2, label: '시스템', to: '/ledger?tab=system' },
-      { Icon: Users, label: '계정·권한', to: '/ledger?tab=accounts' },
-      { Icon: BellRing, label: '팝업 공지', to: '/ledger?tab=popup' },
+      { Icon: TabletSmartphone, label: '현장 앱 관리', to: '/ledger?tab=app', module: 'adm_app' },
+      { Icon: CloudUpload, label: '교육청 전송', to: '/ledger?tab=eduoffice', module: 'adm_eduoffice' },
+      { Icon: Settings2, label: '시스템', to: '/ledger?tab=system', module: 'adm_system' },
+      { Icon: Users, label: '계정·권한', to: '/ledger?tab=accounts', module: 'adm_accounts' },
+      { Icon: BellRing, label: '팝업 공지', to: '/ledger?tab=popup', module: 'adm_popup' },
     ],
   },
 ]
 
-type Me = { role: string; modules: string[] }
+type Me = { role: string; modules: string[]; effective_modules?: string[] }
+// 메뉴 판단에 쓰는 체크박스 목록 — 서버가 계산한 값(비어 있던 계정은 역할 기본값)이 우선
+const menuModules = (d: Me): string[] =>
+  Array.isArray(d.effective_modules) ? d.effective_modules : Array.isArray(d.modules) ? d.modules : []
 const HQ_ROLES = ['hq_admin', 'executive']
 
 // 모듈 권한 게이팅: modules 비면 전체 허용, hqOnly는 본사 역할만
 function navVisible(item: NavItem, me: Me | null): boolean {
   if (me === null) return !item.hqOnly   // 프로필 로드 전엔 일반 메뉴만
+  // 체크박스가 있는 메뉴는 체크 여부만 본다(역할 이름과 무관 — 점검자에게 세금계산서만 허용한 경우 등)
+  if (item.module && me.modules.length > 0) return me.modules.includes(item.module)
   if (item.hqOnly && !HQ_ROLES.includes(me.role)) return false
-  if (item.module && me.modules.length > 0 && !me.modules.includes(item.module)) return false
   return true
+}
+
+// 주소를 직접 쳐서 들어오는 경우도 막는다 — 지금 주소에 해당하는 메뉴가 이 계정에 숨겨져 있으면 true.
+// (종전엔 모듈 권한이 사이드바에서 메뉴만 숨겨, 주소를 알면 그 화면이 그대로 열렸다)
+function pathBlocked(pathname: string, search: string, me: Me | null): boolean {
+  if (me === null) return false                       // 프로필 확인 전에는 판단하지 않는다
+  const tab = new URLSearchParams(search).get('tab') || ''
+  const all: { item: NavItem; groupHq: boolean }[] = []
+  for (const g of NAV_GROUPS) {
+    for (const it of g.items) {
+      all.push({ item: it, groupHq: !!g.hqOnly })
+      for (const k of it.kids ?? []) all.push({ item: k, groupHq: !!g.hqOnly })
+    }
+  }
+  let best: { item: NavItem; groupHq: boolean } | null = null
+  let bestLen = -1
+  for (const e of all) {
+    const [p, q = ''] = e.item.to.split('?')
+    const itemTab = new URLSearchParams(q).get('tab') || ''
+    if (p === '/') continue
+    if (!(pathname === p || pathname.startsWith(p + '/'))) continue
+    if (itemTab !== tab) continue                     // /ledger 는 탭별로 다른 메뉴
+    if (p.length > bestLen) { best = e; bestLen = p.length }
+  }
+  if (!best) return false
+  if (best.groupHq && !HQ_ROLES.includes(me.role) && !(best.item.module && me.modules.length > 0)) return true
+  return !navVisible(best.item, me)
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -167,7 +200,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     let tries = 0
     const load = () => {
       api<Me>('/auth/me')
-        .then((d) => { if (alive) setMe({ role: d.role, modules: Array.isArray(d.modules) ? d.modules : [] }) })
+        .then((d) => { if (alive) setMe({ role: d.role, modules: menuModules(d) }) })
         .catch(() => {
           if (!alive) return
           if (tries++ < 2) { setTimeout(load, 800); return }   // 일시 오류 재시도
@@ -177,7 +210,23 @@ export function AppShell({ children }: { children: ReactNode }) {
         })
     }
     load()
-    return () => { alive = false }
+    // 권한이 바뀌면 새로고침·재로그인 없이 메뉴에 반영 — 1분마다, 그리고 창으로 돌아올 때 다시 확인.
+    // (종전엔 화면을 처음 열 때 한 번만 읽어, 관리자가 역할·모듈을 바꿔도 그 사람 화면이 그대로였다)
+    const quiet = () => {
+      api<Me>('/auth/me')
+        .then((d) => { if (alive) setMe({ role: d.role, modules: menuModules(d) }) })
+        .catch(() => { /* 일시 오류 — 현재 메뉴 유지 */ })
+    }
+    const timer = window.setInterval(quiet, 60_000)
+    const onFocus = () => { if (document.visibilityState === 'visible') quiet() }
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onFocus)
+    return () => {
+      alive = false
+      window.clearInterval(timer)
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onFocus)
+    }
   }, [])
 
   const [schools, setSchools] = useState<SchoolLite[]>([])
@@ -245,7 +294,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </NavLink>
         <nav className="sbnav">{renderItem({ Icon: Home, label: '홈', to: '/', end: true })}</nav>
         {NAV_GROUPS.map((grp) => {
-          if (grp.hqOnly && !(me && HQ_ROLES.includes(me.role))) return null
+          if (grp.hqOnly && !(me && (HQ_ROLES.includes(me.role) || me.modules.length > 0))) return null
           // 상위가 권한 밖이어도 볼 수 있는 하위 메뉴는 그대로 꺼내 보여 준다(예: 자료실 없이 산업재해만 허용)
           const items: NavItem[] = []
           for (const it of grp.items) {
@@ -451,7 +500,18 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </header>
 
-      {children}
+      {pathBlocked(loc.pathname, loc.search, me)
+        ? (
+          <div className="card" style={{ margin: 24, padding: 28, textAlign: 'center' }}>
+            <b style={{ fontSize: 16 }}>이 화면을 볼 권한이 없습니다</b>
+            <div style={{ marginTop: 8, color: 'var(--muted, #888)', fontSize: 13.5 }}>
+              계정에 허용된 메뉴가 아닙니다. 필요하면 관리자에게 [계정·권한]에서 열어 달라고 요청하세요.
+            </div>
+          </div>
+        )
+        : children}
+      {/* 법령 검색 플로팅 버튼 — 전 화면 공통(법령 검색 화면에서는 본문과 겹치므로 숨김) */}
+      {!loc.pathname.startsWith('/law') && <LawFab />}
     </div>
   )
 }

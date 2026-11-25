@@ -34,7 +34,19 @@ async function toError(res: Response): Promise<Error> {
   let msg = `${res.status} ${res.statusText}`
   try {
     const body = await res.json()
-    msg = body?.error?.message || body?.detail || msg
+    const d = body?.error?.message ?? body?.detail
+    if (typeof d === 'string' && d) msg = d
+    else if (Array.isArray(d)) {
+      // 입력값 검증 오류(목록) — 종전엔 객체가 그대로 문자열이 되어 "[object Object]" 로 보였다.
+      const parts = d.map((x) => {
+        if (typeof x === 'string') return x
+        const loc = Array.isArray(x?.loc) ? x.loc.filter((k: unknown) => k !== 'body').join('.') : ''
+        return [loc, x?.msg].filter(Boolean).join(': ')
+      }).filter(Boolean)
+      if (parts.length) msg = '입력값 오류 — ' + parts.join(' / ')
+    } else if (d && typeof d === 'object') {
+      msg = String((d as { message?: unknown; msg?: unknown }).message ?? (d as { msg?: unknown }).msg ?? JSON.stringify(d))
+    }
   } catch {
     /* non-json */
   }

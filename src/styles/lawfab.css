@@ -1,0 +1,81 @@
+/* 법령 검색 플로팅 버튼·대화창 — 모든 화면 오른쪽 아래. 인쇄물에는 나오지 않는다. */
+.lawfab-btn {
+  position: fixed; right: 26px; bottom: 26px; z-index: 900;
+  display: inline-flex; align-items: center; gap: 8px;
+  height: 52px; padding: 0 20px 0 16px; border: 0; border-radius: 999px;
+  background: var(--grad-violet); color: #fff; font-size: 14.5px; font-weight: 800;
+  box-shadow: var(--sh-violet); cursor: pointer;
+}
+.lawfab-btn.on { width: 52px; padding: 0; justify-content: center; }
+.lawfab-btn:hover { filter: brightness(1.06); }
+
+.lawfab-panel {
+  position: fixed; right: 26px; bottom: 90px; z-index: 900;
+  width: 400px; max-width: calc(100vw - 32px);
+  height: min(600px, calc(100vh - 130px));
+  display: flex; flex-direction: column; overflow: hidden;
+  background: var(--card); border: 1px solid var(--line); border-radius: 20px;
+  box-shadow: var(--sh-pop);
+  animation: lawfab-up 0.18s ease-out;
+}
+@keyframes lawfab-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+
+.lawfab-head {
+  display: flex; align-items: center; gap: 8px; padding: 14px 14px 14px 18px;
+  background: var(--grad-violet); color: #fff;
+}
+.lawfab-head b { font-size: 15px; }
+.lawfab-head .sub { flex: 1; font-size: 11.5px; opacity: 0.82; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lawfab-head .x { border: 0; background: transparent; color: #fff; cursor: pointer; padding: 4px; display: inline-flex; }
+
+.lawfab-body { flex: 1; overflow-y: auto; padding: 14px; background: var(--bg); }
+.lawfab-empty { color: var(--ink); font-size: 13.5px; padding: 6px 4px; }
+.lawfab-empty .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.lawfab-empty .chips button {
+  border: 1px solid var(--line); background: var(--card); color: var(--violet);
+  border-radius: 999px; padding: 6px 12px; font-size: 12.5px; font-weight: 700; cursor: pointer;
+}
+
+.lawfab-turn { display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px; }
+.lawfab-turn .me {
+  align-self: flex-end; max-width: 80%; padding: 8px 13px; border-radius: 16px 16px 4px 16px;
+  background: var(--violet); color: #fff; font-size: 13.5px; font-weight: 700; word-break: break-word;
+}
+.lawfab-turn .bot {
+  align-self: flex-start; width: 100%; box-sizing: border-box; min-width: 0; padding: 10px 12px; border-radius: 4px 16px 16px 16px;
+  background: var(--card); border: 1px solid var(--line); font-size: 13px; color: var(--ink);
+}
+.lawfab-turn .bot.muted { color: var(--muted); width: auto; }
+.lawfab-turn .bot.err { color: var(--red-ink); width: auto; }
+.lawfab-turn .cnt { font-size: 11.5px; color: var(--muted); font-weight: 700; margin-bottom: 6px; }
+
+.lawfab-turn .hit { border-top: 1px solid var(--line); padding: 8px 0; min-width: 0; }
+.lawfab-turn .hit:first-of-type { border-top: 0; }
+.lawfab-turn .hit-head {
+  display: flex; align-items: flex-start; gap: 6px; width: 100%; min-width: 0; padding: 0; border: 0; background: transparent;
+  text-align: left; cursor: pointer; color: var(--ink);
+}
+.lawfab-turn .cite { color: var(--violet); font-weight: 800; font-size: 13px; line-height: 1.45; flex: 1 1 auto; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.lawfab-turn .hit-head svg { flex-shrink: 0; margin-top: 2px; }
+.lawfab-turn .ttl { flex: 0 1 auto; max-width: 40%; font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lawfab-turn .txt {
+  margin-top: 4px; font-size: 12.5px; line-height: 1.6; color: #55556e;
+  overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.lawfab-turn .txt.open { display: block; white-space: pre-wrap; max-height: 260px; overflow-y: auto; color: var(--ink); }
+.lawfab-turn .more { display: inline-block; margin-top: 8px; font-size: 12px; font-weight: 700; color: var(--violet); }
+
+.lawfab-input { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--line); background: var(--card); }
+.lawfab-input input {
+  flex: 1; height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px;
+  font-size: 13.5px; background: var(--bg); color: var(--ink); outline: none;
+}
+.lawfab-input input:focus { border-color: var(--violet); }
+.lawfab-input button {
+  width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--violet); color: #fff;
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.lawfab-input button:disabled { opacity: 0.4; cursor: default; }
+
+@media print { .lawfab-btn, .lawfab-panel { display: none !important; } }

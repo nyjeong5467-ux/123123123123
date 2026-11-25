@@ -12,6 +12,7 @@ import {
   type SchedDoc, curYm, shiftMonth, monthInspectors, totalEntriesOf,
 } from '../schedule/MasterCalendar'
 import MasterBoard from '../schedule/MasterBoard'
+import { isInspectorAcct } from '../../lib/perms'
 
 type Account = { name: string; role: string; login_id: string }
 
@@ -28,11 +29,11 @@ export default function ConsoleSchedule() {
       try {
         const [d, users] = await Promise.all([
           api<{ doc: SchedDoc | null }>('/ops/docs/schedules').then((r) => r.doc || {}),
-          api<Account[]>('/users').catch(() => [] as Account[]),
+          api<Account[]>('/users/roster').catch(() => [] as Account[]),
         ])
         if (!alive) return
         setDoc(d)
-        setAccNames(Array.isArray(users) ? users.filter((u) => u.role === 'field_inspector' && u.name).map((u) => u.name) : [])
+        setAccNames(Array.isArray(users) ? users.filter((u) => isInspectorAcct(u) && u.name).map((u) => u.name) : [])
         setLoading(false)
       } catch (e) {
         if (alive) { setError(e instanceof Error ? e.message : '오류'); setLoading(false) }

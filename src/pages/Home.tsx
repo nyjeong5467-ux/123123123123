@@ -39,6 +39,7 @@ import { AY_MONTH_NO, CycleHero, CYCLE_DOC_DEFAULT, migrateCycleDoc, type CycleD
 import { TodayHero } from '../components/TodayHero'
 import { HomePopupGate } from '../components/HomePopup'
 import './../styles/home.css'
+import { isInspectorAcct, roleIf, seesAll } from '../lib/perms'
 
 /* ===================== 타입 ===================== */
 type School = {
@@ -309,7 +310,7 @@ export function Home() {
   useEffect(() => {
     let alive = true
     const fallback = user ? (user.login === 'admin' ? '관리자' : user.login) : ''
-    api<{ login_id?: string; name?: string }[]>('/users')
+    api<{ login_id?: string; name?: string }[]>('/users/roster')
       .then((list) => {
         if (!alive) return
         const me = Array.isArray(list) ? list.find((u) => u.login_id === user?.login) : null
@@ -449,7 +450,7 @@ export function Home() {
   type SchedDoc = Record<string, Record<string, Record<string, { schools?: string[]; note?: string; region?: string }>>>
   const [sched, setSched] = useState<SchedDoc>({})
   useEffect(() => {
-    api<{ name?: string; role?: string }>('/auth/me').then((d) => { setMyName(d.name || ''); setMyRole(d.role || '') }).catch(() => {})
+    api<{ name?: string; role?: string }>('/auth/me').then((d) => { setMyName(d.name || ''); setMyRole(roleIf(seesAll(d))) }).catch(() => {})
     api<{ doc: SchedDoc | null }>('/ops/docs/schedules').then((d) => setSched(d.doc || {})).catch(() => {})
   }, [])
 
@@ -488,9 +489,9 @@ export function Home() {
   const [schedWho, setSchedWho] = useState('')               // 선택된 점검자(빈 값=본인)
   useEffect(() => {
     if (!isHqUser) return
-    api<{ name?: string; role?: string }[]>('/users')
+    api<{ name?: string; role?: string }[]>('/users/roster')
       .then((list) => setSchedNames(
-        Array.isArray(list) ? list.filter((u) => u.role === 'field_inspector' && u.name).map((u) => u.name as string) : [],
+        Array.isArray(list) ? list.filter((u) => isInspectorAcct(u) && u.name).map((u) => u.name as string) : [],
       ))
       .catch(() => setSchedNames([])) // 조회 권한 없으면(403 등) 내 일정만
   }, [isHqUser])

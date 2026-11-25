@@ -1,12 +1,13 @@
-// 계정 관리(본사 관리자 전용) — 계정 목록·생성·역할/모듈 권한 부여·비밀번호 재설정.
-// 모듈 권한: 비면 전체 허용, 지정하면 해당 모듈 메뉴만 사이드바에 표시(재로그인/새로고침 시 반영).
+// 계정·권한 — 왼쪽 분류 + 탭. 계정을 누르면 위에 탭으로 열리고, 아이디·이름·소속·비밀번호·메뉴 권한을 그 탭 안에서 바꾼다.
+// 메뉴 권한: 체크한 메뉴만 그 계정에 보이고 열린다(저장 즉시 서버 적용, 그 계정 화면에는 1분 안에 반영).
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Check, KeyRound, Pencil, Plus, ScrollText, Trash2, UserMinus, Users } from 'lucide-react'
+import { ChevronDown, ChevronRight, Plus, ScrollText, Trash2, UserMinus, Users, X } from 'lucide-react'
 import { api } from '../lib/api'
 import { AFFILIATIONS, isAffiliation } from '../lib/affiliations'
 import { Modal } from '../components/Modal'
 import { InfoTip } from '../components/InfoTip'
+import '../styles/accounts.css'
 
 type Account = {
   id: string
@@ -14,10 +15,13 @@ type Account = {
   name: string
   role: string
   modules: string[]
+  effective_modules?: string[]
 }
 // 직원 등록 정보 — 스키마 변경 없이 org_docs 'staff-registry'(로그인ID→정보)에 저장.
 // 소속은 점검표/발행처 자동채움·교육청 계정(소속별) 선택의 기준이 된다.
 type StaffInfo = { affiliation?: string; department?: string; phone?: string }
+// 계정 탭에서 고치는 값(저장 전)
+type Draft = { login_id: string; name: string; aff: string; dept: string; phone: string; mods: string[] }
 
 const ROLES: { value: string; label: string }[] = [
   { value: 'hq_admin', label: '본사 관리자' },
@@ -27,32 +31,74 @@ const ROLES: { value: string; label: string }[] = [
 ]
 const ROLE_LABEL = Object.fromEntries(ROLES.map((r) => [r.value, r.label]))
 const ROLE_PILL: Record<string, string> = {
-  hq_admin: 'doing', executive: 'warn', field_inspector: 'ok', school_confirmer: 'na',
+  hq_admin: 'warn', executive: 'warn', field_inspector: 'ok', school_confirmer: 'na',
 }
-// 본사 권한(계정의 소속·직급 편집·전체 조회 가능). 나머지 역할은 읽기 전용.
 const HQ_ROLES = ['hq_admin', 'executive']
 // 정렬용: 역할 그룹 우선순위(등록정보 없는 계정끼리는 역할 순으로 묶는다)
 const ROLE_ORDER: Record<string, number> = {
   hq_admin: 0, executive: 1, field_inspector: 2, school_confirmer: 3,
 }
 
-// 부여 가능한 모듈 카탈로그(사이드바 메뉴 키와 동일)
+// 부여 가능한 체크박스(서버 app/api/permissions.py 의 체크박스 목록과 같아야 한다).
+// '관리' 묶음이 하나라도 있으면 역할 표시가 '본사 관리자', 없으면 '현장 점검자'가 된다(표시용 — 판정은 체크한 항목이 한다).
 const MODULES: { key: string; label: string; group: string }[] = [
   { key: 'inspection', label: '안전점검', group: '업무' },
   { key: 'risk', label: '위험성평가', group: '업무' },
   { key: 'musculo', label: '근골격계', group: '업무' },
-  { key: 'education', label: '교육', group: '업무' },
+  { key: 'education', label: '교육 진도표', group: '업무' },
   { key: 'compliance', label: '이행점검', group: '업무' },
+  { key: 'resources', label: '자료실', group: '업무' },
   { key: 'accidents', label: '산업재해', group: '업무' },
-  { key: 'ledger', label: '경영 대시보드', group: '본사' },
-  { key: 'ops', label: '종합관리', group: '본사' },
-  { key: 'billing', label: '세금계산서', group: '본사' },
-  { key: 'resources', label: '자료실', group: '본사' },
-  { key: 'sessions', label: '세션코드', group: '업무' },
+  { key: 'insp_delete', label: '안전점검 삭제', group: '특별 업무' },
+  { key: 'billing', label: '세금계산서', group: '특별 업무' },
+  { key: 'school_create', label: '학교 등록', group: '특별 업무' },
+  { key: 'adm_staff', label: '종사자 명단 관리', group: '특별 업무' },
+  { key: 'sessions', label: '세션코드', group: '특별 업무' },
+  { key: 'ledger', label: '경영 현황', group: '관리' },
+  { key: 'billing_settings', label: '세금계산서 설정', group: '관리' },
+  { key: 'adm_schools', label: '학교 관리', group: '관리' },
+  { key: 'adm_edu', label: '교육 관리', group: '관리' },
+  { key: 'adm_risk', label: '위험성평가 관리', group: '관리' },
+  { key: 'adm_accidents', label: '산업재해 관리', group: '관리' },
+  { key: 'adm_resources', label: '자료실 관리', group: '관리' },
+  { key: 'adm_content', label: '홈페이지 콘텐츠', group: '관리' },
+  { key: 'adm_history', label: '직원 이력', group: '관리' },
+  { key: 'ops', label: '근무 종합관리표', group: '관리' },
+  { key: 'adm_activity', label: '활동 현황', group: '관리' },
+  { key: 'adm_app', label: '현장 앱 관리', group: '관리' },
+  { key: 'adm_eduoffice', label: '교육청 전송', group: '관리' },
+  { key: 'adm_system', label: '시스템', group: '관리' },
+  { key: 'adm_accounts', label: '계정·권한', group: '관리' },
+  { key: 'adm_popup', label: '팝업 공지', group: '관리' },
+  { key: 'scope_all', label: '전 소속 데이터 열람', group: '별도' },
+  { key: 'inspector', label: '조사원', group: '별도' },
 ]
+const MODULE_GROUPS: { name: string; hint: string }[] = [
+  { name: '업무', hint: '' },
+  { name: '특별 업무', hint: '맡은 사람에게만 따로 켭니다' },
+  { name: '관리', hint: '하나라도 켜면 본사 관리자로 표시됩니다' },
+  { name: '별도', hint: '전 소속 열람 · 근무표 명단에 올릴지' },
+]
+// 새 현장 점검자 계정의 기본값 — 업무 전체 + 기존 점검자와 같은 특별 업무(세금계산서 제외) + 조사원
+const INSPECTOR_DEFAULT = ['insp_delete', 'school_create', 'adm_staff', 'sessions', 'inspector']
 const MODULE_LABEL = Object.fromEntries(MODULES.map((m) => [m.key, m.label]))
+const WORK_KEYS = MODULES.filter((m) => m.group === '업무').map((m) => m.key)
+const ADMIN_KEYS = MODULES.filter((m) => m.group === '관리').map((m) => m.key)
+const keysOf = (group: string) => MODULES.filter((m) => m.group === group).map((m) => m.key)
+/** 체크박스 → 역할 표시(자동). 서버 role_for_modules 와 같은 규칙. */
+const roleForModules = (mods: string[]) => (mods.some((k) => ADMIN_KEYS.includes(k)) ? 'hq_admin' : 'field_inspector')
+/** 지금 실제로 켜져 있는 체크박스 — 서버가 계산해 준 값을 쓰고, 없으면(옛 서버) 종전 규칙. */
+const effectiveModules = (a: { role: string; modules: string[]; effective_modules?: string[] }) =>
+  Array.isArray(a.effective_modules) ? a.effective_modules.filter((k) => MODULE_LABEL[k])
+    : a.modules.length ? a.modules.filter((k) => MODULE_LABEL[k]) : [...WORK_KEYS, ...(HQ_ROLES.includes(a.role) ? ADMIN_KEYS : [])]
+const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((k) => b.includes(k))
+const sameDraft = (a: Draft, b: Draft) =>
+  a.login_id === b.login_id && a.name === b.name && a.aff === b.aff && a.dept === b.dept && a.phone === b.phone && sameSet(a.mods, b.mods)
+// 점검을 제출하지 않는 시스템 계정 — 소속 태그가 없어도 경고하지 않는다.
+const SYSTEM_LOGINS = ['admin', 'bot']
+const roleGroup = (role: string) => (HQ_ROLES.includes(role) ? 'hq' : role === 'field_inspector' ? 'insp' : 'etc')
 
-// embedded: 경영 콘솔(계정·권한 탭) 임베드용 — 페이지 헤더만 숨기고 본문(생성 버튼 포함) 동일.
+// embedded: 경영 콘솔(계정·권한 탭) 임베드용 — 페이지 헤더만 숨기고 본문은 동일.
 export function Accounts({ embedded = false }: { embedded?: boolean } = {}) {
   const nav = useNavigate()
   const [accounts, setAccounts] = useState<Account[]>([])
@@ -62,7 +108,21 @@ export function Accounts({ embedded = false }: { embedded?: boolean } = {}) {
   const [busy, setBusy] = useState('')
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [staffReg, setStaffReg] = useState<Record<string, StaffInfo>>({}) // 직원 등록 정보(로그인ID→소속·부서·연락처)
-  const [isHq, setIsHq] = useState(false) // 본사 권한이면 소속·직급 인라인 편집 허용(아니면 읽기 전용)
+  const [myLogin, setMyLogin] = useState('') // 내 계정 — 내 권한을 줄일 때 경고용
+
+  // 왼쪽 분류 · 검색 · 열린 탭
+  const [cat, setCat] = useState('all')            // all | role:hq | role:insp | role:etc | aff:<소속> | aff:
+  const [q, setQ] = useState('')
+  const [opened, setOpened] = useState<string[]>([]) // 탭으로 열린 계정 id
+  const [active, setActive] = useState('list')       // 'list' 또는 계정 id
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({})
+  const [saveErr, setSaveErr] = useState<Record<string, string>>({})
+
+  // 비밀번호 재설정(계정 탭 안, 기본은 접힘)
+  const [pwOpen, setPwOpen] = useState<Record<string, boolean>>({})
+  const [pw1, setPw1] = useState('')
+  const [pw2, setPw2] = useState('')
+  const [pwErr, setPwErr] = useState('')
 
   // 신규 계정 모달
   const [createOpen, setCreateOpen] = useState(false)
@@ -74,31 +134,6 @@ export function Accounts({ embedded = false }: { embedded?: boolean } = {}) {
   const [nDept, setNDept] = useState('')
   const [nPhone, setNPhone] = useState('')
   const [nErr, setNErr] = useState('')
-
-  // 계정 편집(아이디·이름·소속) 모달
-  const [editTarget, setEditTarget] = useState<Account | null>(null)
-  const [eLogin, setELogin] = useState('')
-  const [eName, setEName] = useState('')
-  const [eAff, setEAff] = useState('')
-  const [eDept, setEDept] = useState('')
-  const [ePhone, setEPhone] = useState('')
-  const [eErr, setEErr] = useState('')
-
-  // 소속·직급(부서)·연락처 인라인 편집 모달 — 계정 목록 「소속·직급/부서」 칸의 편집 버튼
-  const [regTarget, setRegTarget] = useState<Account | null>(null)
-  const [rAff, setRAff] = useState('')
-  const [rDept, setRDept] = useState('')
-  const [rPhone, setRPhone] = useState('')
-  const [rErr, setRErr] = useState('')
-
-  // 모듈 권한 편집 모달
-  const [modTarget, setModTarget] = useState<Account | null>(null)
-  const [modSel, setModSel] = useState<string[]>([])
-
-  // 비밀번호 재설정 모달
-  const [pwTarget, setPwTarget] = useState<Account | null>(null)
-  const [pwNew, setPwNew] = useState('')
-  const [pwErr, setPwErr] = useState('')
 
   // 계정 삭제 확인 모달
   const [delTarget, setDelTarget] = useState<Account | null>(null)
@@ -116,29 +151,40 @@ export function Accounts({ embedded = false }: { embedded?: boolean } = {}) {
     let alive = true
     setLoading(true)
     api<Account[]>('/users')
-      .then((d) => { if (alive) { setAccounts(Array.isArray(d) ? d : []); setLoading(false) } })
+      .then((d) => { if (alive) { setAccounts(Array.isArray(d) ? d : []); setError(''); setLoading(false) } })
       .catch((e) => { if (alive) { setError(e instanceof Error ? e.message : '오류'); setLoading(false) } })
     api<{ doc: Record<string, StaffInfo> | null }>('/ops/docs/staff-registry')
       .then((d) => { if (alive) setStaffReg(d.doc || {}) }).catch(() => {})
-    api<{ role?: string }>('/auth/me')
-      .then((d) => { if (alive) setIsHq(HQ_ROLES.includes(d.role || '')) }).catch(() => {})
+    api<{ login_id?: string }>('/auth/me')
+      .then((d) => { if (alive) setMyLogin(d.login_id || '') }).catch(() => {})
     return () => { alive = false }
   }, [reload])
 
-  const stats = useMemo(() => ({
-    total: accounts.length,
-    hq: accounts.filter((a) => a.role === 'hq_admin' || a.role === 'executive').length,
-    limited: accounts.filter((a) => a.modules.length > 0).length,
-  }), [accounts])
+  // 삭제된 계정의 탭은 닫는다
+  useEffect(() => {
+    if (loading) return
+    const ids = new Set(accounts.map((a) => a.id))
+    setOpened((prev) => (prev.every((id) => ids.has(id)) ? prev : prev.filter((id) => ids.has(id))))
+    setActive((cur) => (cur === 'list' || ids.has(cur) ? cur : 'list'))
+  }, [accounts, loading])
+
+  // 탭을 옮기면 비밀번호 입력은 비운다
+  useEffect(() => { setPw1(''); setPw2(''); setPwErr('') }, [active])
+
+  const affOf = (a: Account) => {
+    const v = staffReg[a.login_id]?.affiliation
+    return isAffiliation(v) ? (v as string) : ''
+  }
 
   // 소속 태그 미지정 계정 — 태그가 없거나 목록 밖 값(구 자유입력 오타 등)이면 봇이 교육청 계정을 고르지 못한다.
   const untagged = useMemo(
     () => accounts.filter((a) => !isAffiliation(staffReg[a.login_id]?.affiliation)),
     [accounts, staffReg],
   )
+  // 경고 대상 — 시스템 계정(관리자·봇)은 점검을 제출하지 않으므로 뺀다.
+  const untaggedWarn = useMemo(() => untagged.filter((a) => !SYSTEM_LOGINS.includes(a.login_id)), [untagged])
 
   // 보기 좋은 결정적 정렬: 소속 등록된 실제 직원 먼저(소속→직급/부서→이름), 미등록 계정(admin·bot 등)은 뒤로(역할→ID).
-  // 백엔드 반환 순서에 의존하지 않는다.
   const sortedAccounts = useMemo(() => {
     const col = new Intl.Collator('ko')
     const regOf = (a: Account) => staffReg[a.login_id] || {}
@@ -148,107 +194,121 @@ export function Accounts({ embedded = false }: { embedded?: boolean } = {}) {
     }
     return [...accounts].sort((a, b) => {
       const ra = hasReg(a), rb = hasReg(b)
-      if (ra !== rb) return ra ? -1 : 1 // 등록된 직원을 위로
+      if (ra !== rb) return ra ? -1 : 1
       if (!ra) {
-        // 미등록 그룹: 역할 순 → 로그인ID
         const oa = ROLE_ORDER[a.role] ?? 9, ob = ROLE_ORDER[b.role] ?? 9
         if (oa !== ob) return oa - ob
         return col.compare(a.login_id, b.login_id)
       }
-      // 등록 그룹: 소속 → 직급/부서 → 이름 → 로그인ID
       const sa = regOf(a), sb = regOf(b)
-      const byAff = col.compare(sa.affiliation || '', sb.affiliation || '')
-      if (byAff) return byAff
-      const byDept = col.compare(sa.department || '', sb.department || '')
-      if (byDept) return byDept
-      const byName = col.compare(a.name || '', b.name || '')
-      if (byName) return byName
-      return col.compare(a.login_id, b.login_id)
+      return col.compare(sa.affiliation || '', sb.affiliation || '')
+        || col.compare(sa.department || '', sb.department || '')
+        || col.compare(a.name || '', b.name || '')
+        || col.compare(a.login_id, b.login_id)
     })
   }, [accounts, staffReg])
 
-  // 직원 등록 정보 저장(org_docs) — 스키마 변경 없이 로그인ID 기준 병합 저장
-  async function saveStaffReg(next: Record<string, StaffInfo>) {
-    setStaffReg(next)
-    try { await api('/ops/docs/staff-registry', { method: 'PUT', body: JSON.stringify({ doc: next }) }) } catch { /* 무시 — 세션 상태 유지 */ }
+  const inCat = (a: Account) => {
+    if (cat === 'all') return true
+    if (cat.startsWith('role:')) return roleGroup(a.role) === cat.slice(5)
+    return affOf(a) === cat.slice(4)
   }
+  const rows = useMemo(() => {
+    const needle = q.trim().toLowerCase()
+    return sortedAccounts.filter((a) => {
+      if (!inCat(a)) return false
+      if (!needle) return true
+      const si = staffReg[a.login_id] || {}
+      return [a.login_id, a.name, si.affiliation, si.department, si.phone].join(' ').toLowerCase().includes(needle)
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sortedAccounts, staffReg, cat, q])
 
-  // 소속·직급 인라인 편집 열기 — 현재 등록값을 채워 넣는다(본사 권한만 진입).
-  function openReg(a: Account) {
-    if (!isHq) return
-    setRErr('')
+  // ── 계정 탭의 값(저장 전) ──
+  const baseOf = (a: Account): Draft => {
     const si = staffReg[a.login_id] || {}
-    setRAff(si.affiliation || ''); setRDept(si.department || ''); setRPhone(si.phone || '')
-    setRegTarget(a)
+    return {
+      login_id: a.login_id, name: a.name || '', aff: si.affiliation || '', dept: si.department || '', phone: si.phone || '',
+      mods: effectiveModules(a),
+    }
+  }
+  const draftOf = (a: Account): Draft => drafts[a.id] || baseOf(a)
+  const isDirty = (a: Account) => !!drafts[a.id] && !sameDraft(drafts[a.id], baseOf(a))
+  function patchDraft(a: Account, patch: Partial<Draft>) {
+    const next = { ...draftOf(a), ...patch }
+    setSaveErr((p) => ({ ...p, [a.id]: '' }))
+    setDrafts((prev) => {
+      const out = { ...prev }
+      if (sameDraft(next, baseOf(a))) delete out[a.id]
+      else out[a.id] = next
+      return out
+    })
+  }
+  function openTab(id: string) {
+    setOpened((prev) => (prev.includes(id) ? prev : [...prev, id]))
+    setActive(id)
+  }
+  function closeTab(id: string) {
+    setOpened((prev) => prev.filter((x) => x !== id))
+    setDrafts((prev) => { const out = { ...prev }; delete out[id]; return out })
+    setActive((cur) => (cur === id ? 'list' : cur))
   }
 
-  // 소속·직급 인라인 저장 — read-merge-write: 기존 doc에 해당 로그인ID만 병합(다른 항목 보존) 후 전체 PUT.
-  async function saveReg() {
-    if (!regTarget) return
-    setRErr('')
-    if (!isAffiliation(rAff)) { setRErr('소속 태그를 선택하세요.'); return }
-    setBusy('reg')
+  // 저장 — 바뀐 것만 보낸다. 계정(아이디·이름·메뉴 권한)은 /users, 소속·직급·연락처는 직원 등록 정보.
+  async function saveAccount(a: Account) {
+    const base = baseOf(a)
+    const d = draftOf(a)
+    const login = d.login_id.trim()
+    const fail = (t: string) => setSaveErr((p) => ({ ...p, [a.id]: t }))
+    if (!login) { fail('아이디를 입력하세요.'); return }
+    if (d.mods.length === 0) { fail('메뉴를 하나 이상 선택해야 저장할 수 있습니다.'); return }
+    const regChanged = d.aff !== base.aff || d.dept.trim() !== base.dept || d.phone.trim() !== base.phone
+    if (regChanged && !isAffiliation(d.aff)) { fail('소속 태그를 선택하세요.'); return }
+    const body: Record<string, unknown> = {}
+    if (login !== base.login_id) body.login_id = login
+    if (d.name.trim() !== base.name) body.name = d.name.trim()
+    const modsChanged = !sameSet(d.mods, base.mods)
+    if (modsChanged) body.modules = d.mods
+    setBusy('save')
     try {
-      const next: Record<string, StaffInfo> = {
-        ...staffReg,
-        [regTarget.login_id]: { affiliation: rAff.trim(), department: rDept.trim(), phone: rPhone.trim() },
+      if (Object.keys(body).length) await api(`/users/${a.id}`, { method: 'PUT', body: JSON.stringify(body) })
+      if (regChanged || login !== base.login_id) {
+        // 기존 문서에 이 계정 것만 바꿔 넣는다(아이디가 바뀌면 옛 키는 지운다).
+        const next: Record<string, StaffInfo> = { ...staffReg }
+        const prevInfo = next[a.login_id]
+        if (login !== a.login_id) delete next[a.login_id]
+        if (regChanged) next[login] = { affiliation: d.aff.trim(), department: d.dept.trim(), phone: d.phone.trim() }
+        else if (prevInfo) next[login] = prevInfo
+        await api('/ops/docs/staff-registry', { method: 'PUT', body: JSON.stringify({ doc: next }) })
+        setStaffReg(next)
       }
-      await api('/ops/docs/staff-registry', { method: 'PUT', body: JSON.stringify({ doc: next }) })
-      setStaffReg(next)
-      const who = regTarget.login_id
-      setRegTarget(null)
-      setReload((n) => n + 1) // 재조회 → 정렬 갱신
-      setMsg({ ok: true, text: `${who} 소속·직급 정보를 저장했습니다.` })
-    } catch (e) {
-      setRErr(e instanceof Error ? e.message : '저장 실패')
-    } finally {
-      setBusy('')
-    }
-  }
-
-  async function changeRole(a: Account, role: string) {
-    setBusy(a.id)
-    setMsg(null)
-    try {
-      await api(`/users/${a.id}`, { method: 'PUT', body: JSON.stringify({ role }) })
+      setDrafts((prev) => { const out = { ...prev }; delete out[a.id]; return out })
       setReload((n) => n + 1)
-    } catch (e) {
-      setMsg({ ok: false, text: e instanceof Error ? e.message : '역할 변경 실패' })
-    } finally {
-      setBusy('')
-    }
-  }
-
-  function openEdit(a: Account) {
-    setEErr('')
-    setELogin(a.login_id)
-    setEName(a.name || '')
-    const si = staffReg[a.login_id] || {}
-    setEAff(si.affiliation || ''); setEDept(si.department || ''); setEPhone(si.phone || '')
-    setEditTarget(a)
-  }
-
-  async function saveEdit() {
-    if (!editTarget) return
-    setEErr('')
-    if (!eLogin.trim()) { setEErr('로그인 ID를 입력하세요.'); return }
-    if (!isAffiliation(eAff)) { setEErr('소속 태그를 선택하세요.'); return }
-    setBusy('edit')
-    try {
-      await api(`/users/${editTarget.id}`, {
-        method: 'PUT',
-        body: JSON.stringify({ login_id: eLogin.trim(), name: eName.trim() }),
+      setMsg({
+        ok: true,
+        text: `${d.name.trim() || login} 저장했습니다.` + (modsChanged
+          ? ` 역할: ${ROLE_LABEL[roleForModules(d.mods)]} (자동) · 그 계정 화면에는 1분 안에 반영됩니다.` : ''),
       })
-      // 직원 등록 정보 저장 — 로그인ID 변경 시 기존 키 이동
-      const nextReg = { ...staffReg }
-      if (editTarget.login_id !== eLogin.trim()) delete nextReg[editTarget.login_id]
-      nextReg[eLogin.trim()] = { affiliation: eAff.trim(), department: eDept.trim(), phone: ePhone.trim() }
-      await saveStaffReg(nextReg)
-      setEditTarget(null)
-      setReload((n) => n + 1)
-      setMsg({ ok: true, text: '계정 정보(아이디·이름·소속)를 변경했습니다.' })
     } catch (e) {
-      setEErr(e instanceof Error ? e.message : '변경 실패')
+      fail(e instanceof Error ? e.message : '저장 실패')
+      setReload((n) => n + 1) // 일부만 저장됐을 수 있으니 서버 값을 다시 읽는다
+    } finally {
+      setBusy('')
+    }
+  }
+
+  async function resetPw(a: Account) {
+    setPwErr('')
+    if (!pw1) { setPwErr('새 비밀번호를 입력하세요.'); return }
+    if (pw1 !== pw2) { setPwErr('두 칸이 다릅니다.'); return }
+    setBusy('pw')
+    try {
+      await api(`/users/${a.id}/reset-password`, { method: 'POST', body: JSON.stringify({ new_password: pw1 }) })
+      setPw1(''); setPw2('')
+      setPwOpen((p) => ({ ...p, [a.id]: false }))
+      setMsg({ ok: true, text: `${a.name || a.login_id} 계정의 비밀번호를 바꿨습니다.` })
+    } catch (e) {
+      setPwErr(e instanceof Error ? e.message : '재설정 실패')
     } finally {
       setBusy('')
     }
@@ -261,40 +321,26 @@ export function Accounts({ embedded = false }: { embedded?: boolean } = {}) {
     if (!isAffiliation(nAff)) { setNErr('소속 태그를 선택하세요.'); return }
     setBusy('create')
     try {
-      await api('/users', {
+      const made = await api<{ id?: string } | null>('/users', {
         method: 'POST',
-        body: JSON.stringify({ login_id: nLogin.trim(), password: nPw, role: nRole, name: nName.trim() }),
+        // 역할은 보내는 체크박스에서 서버가 자동으로 정한다(관리 메뉴 포함 → 본사 관리자).
+        body: JSON.stringify({
+          login_id: nLogin.trim(), password: nPw, name: nName.trim(),
+          modules: nRole === 'hq_admin' ? MODULES.filter((m) => m.key !== 'inspector').map((m) => m.key) : [...WORK_KEYS, ...INSPECTOR_DEFAULT],
+          role: nRole === 'hq_admin' ? 'hq_admin' : 'field_inspector',
+        }),
       })
       // 직원 등록 정보(소속 태그·부서·연락처) 저장 — 소속 태그는 필수
-      await saveStaffReg({ ...staffReg, [nLogin.trim()]: { affiliation: nAff.trim(), department: nDept.trim(), phone: nPhone.trim() } })
+      const next = { ...staffReg, [nLogin.trim()]: { affiliation: nAff.trim(), department: nDept.trim(), phone: nPhone.trim() } }
+      setStaffReg(next)
+      try { await api('/ops/docs/staff-registry', { method: 'PUT', body: JSON.stringify({ doc: next }) }) } catch { /* 계정은 만들어짐 — 소속은 계정 탭에서 다시 저장 */ }
       setCreateOpen(false)
       setNLogin(''); setNName(''); setNPw(''); setNRole('field_inspector'); setNAff(''); setNDept(''); setNPhone('')
       setReload((n) => n + 1)
-      setMsg({ ok: true, text: '계정을 생성했습니다.' })
+      if (made && typeof made.id === 'string') openTab(made.id) // 만든 계정을 바로 열어 권한을 손볼 수 있게
+      setMsg({ ok: true, text: '계정을 만들었습니다. 메뉴 권한은 그 계정 탭에서 바꿀 수 있습니다.' })
     } catch (e) {
       setNErr(e instanceof Error ? e.message : '생성 실패')
-    } finally {
-      setBusy('')
-    }
-  }
-
-  function openModules(a: Account) {
-    setModTarget(a)
-    setModSel([...a.modules])
-  }
-
-  async function saveModules() {
-    if (!modTarget) return
-    setBusy('modules')
-    try {
-      await api(`/users/${modTarget.id}`, {
-        method: 'PUT', body: JSON.stringify({ modules: modSel }),
-      })
-      setModTarget(null)
-      setReload((n) => n + 1)
-      setMsg({ ok: true, text: `${modTarget.login_id} 계정의 모듈 권한을 저장했습니다. (해당 계정은 새로고침 시 반영)` })
-    } catch (e) {
-      setMsg({ ok: false, text: e instanceof Error ? e.message : '권한 저장 실패' })
     } finally {
       setBusy('')
     }
@@ -307,6 +353,7 @@ export function Accounts({ embedded = false }: { embedded?: boolean } = {}) {
     try {
       await api(`/users/${delTarget.id}`, { method: 'DELETE' })
       const removed = delTarget.login_id
+      closeTab(delTarget.id)
       setDelTarget(null)
       setReload((n) => n + 1)
       setMsg({ ok: true, text: `${removed} 계정을 삭제했습니다.` })
@@ -339,7 +386,7 @@ export function Accounts({ embedded = false }: { embedded?: boolean } = {}) {
     if (!to) { setOffErr('인수받을 점검자를 선택하세요.'); return }
     if (from.id === to.id) { setOffErr('퇴사자와 인수자는 서로 달라야 합니다.'); return }
     if (!from.name.trim()) {
-      setOffErr('퇴사자 계정에 이름이 없어 담당 학교를 특정할 수 없습니다. 먼저 「편집」에서 이름을 지정하세요.')
+      setOffErr('퇴사자 계정에 이름이 없어 담당 학교를 특정할 수 없습니다. 먼저 그 계정 탭에서 이름을 지정하세요.')
       return
     }
     setBusy('off')
@@ -348,7 +395,7 @@ export function Accounts({ embedded = false }: { embedded?: boolean } = {}) {
         method: 'POST',
         body: JSON.stringify({ from_name: from.name.trim(), to_name: to.name.trim() }),
       })
-      if (offDelete) await api(`/users/${from.id}`, { method: 'DELETE' })
+      if (offDelete) { await api(`/users/${from.id}`, { method: 'DELETE' }); closeTab(from.id) }
       setOffOpen(false)
       setReload((n) => n + 1)
       setMsg({
@@ -362,158 +409,297 @@ export function Accounts({ embedded = false }: { embedded?: boolean } = {}) {
     }
   }
 
-  async function resetPw() {
-    if (!pwTarget) return
-    setPwErr('')
-    if (!pwNew) { setPwErr('새 비밀번호를 입력하세요.'); return }
-    setBusy('pw')
-    try {
-      await api(`/users/${pwTarget.id}/reset-password`, {
-        method: 'POST', body: JSON.stringify({ new_password: pwNew }),
-      })
-      setPwTarget(null)
-      setPwNew('')
-      setMsg({ ok: true, text: '비밀번호를 재설정했습니다.' })
-    } catch (e) {
-      setPwErr(e instanceof Error ? e.message : '재설정 실패')
-    } finally {
-      setBusy('')
-    }
-  }
+  // ── 왼쪽 분류 ──
+  const catBtn = (key: string, label: string, n: number, warn = false) => (
+    <button key={key} type="button" className={'acc-cat' + (cat === key && active === 'list' ? ' on' : '') + (warn ? ' warn' : '')}
+      onClick={() => { setCat(key); setActive('list') }}>
+      {label}<span className="n">{n}</span>
+    </button>
+  )
+  const countRole = (g: string) => accounts.filter((a) => roleGroup(a.role) === g).length
+  const affCounts = AFFILIATIONS.map((name) => ({ name, n: accounts.filter((a) => affOf(a) === name).length })).filter((x) => x.n > 0)
 
-  return (
-    <div className={embedded ? '' : 'page rv'}>
-      {!embedded && <div className="breadcrumb"><Link to="/">홈</Link> / <b>계정 관리</b></div>}
-      <div className="bar">
-        {!embedded && <h2><Users size={20} /> 계정 관리</h2>}
-        <div className="sp" />
-        {msg && <span className={'pillx ' + (msg.ok ? 'ok' : 'late')}>{msg.text}</span>}
-        <button className="btn btn-ghost" onClick={() => void openOffboard()}>
-          <UserMinus size={15} /> 퇴사 처리
-        </button>
-        <button className="btn btn-primary" onClick={() => { setNErr(''); setCreateOpen(true) }}>
-          <Plus size={15} /> 계정 생성
-        </button>
-      </div>
+  const rolePill = (role: string) => (
+    <span className={'pillx ' + (ROLE_PILL[role] || 'na')} title="메뉴 권한에 따라 자동으로 정해집니다">{ROLE_LABEL[role] || role}</span>
+  )
+  const affSelect = (value: string, onChange: (v: string) => void) => (
+    <select className="select" value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">소속 태그 선택</option>
+      {AFFILIATIONS.map((a) => <option key={a} value={a}>{a}</option>)}
+      {/* 목록 밖의 기존 값(구 자유입력)은 보여 주되 저장은 막는다 — 올바른 태그로 다시 고르게 */}
+      {value && !isAffiliation(value) && <option value={value}>{value} (목록에 없음)</option>}
+    </select>
+  )
 
-      <div className="kpis">
-        <div className="kpi"><div className="l">전체 계정</div><div className="v">{stats.total}<small> 개</small></div><div className="d">이 테넌트 소속</div></div>
-        <div className="kpi"><div className="l">본사 권한</div><div className="v">{stats.hq}<small> 개</small></div><div className="d">관리자·경영진</div></div>
-        <div className="kpi"><div className="l">모듈 제한</div><div className="v">{stats.limited}<small> 개</small></div><div className="d">일부 모듈만 허용된 계정</div></div>
-        <div className="kpi"><div className="l">소속 태그 없음</div><div className="v">{untagged.length}<small> 개</small></div><div className="d">교육청 계정 자동 선택 불가</div></div>
-      </div>
+  const activeAcc = active === 'list' ? null : accounts.find((a) => a.id === active) || null
 
-      {/* 소속 태그 미지정 경고 — 봇은 제출자 계정의 태그로 교육청 로그인 계정을 고른다 */}
-      {!loading && untagged.length > 0 && (
-        <div className="pillx late" style={{ display: 'block', padding: '10px 14px', marginBottom: 16, lineHeight: 1.7, whiteSpace: 'normal' }}>
-          <b>소속 태그가 없는 계정 {untagged.length}개</b> — 이 계정으로 제출한 점검은 교육청 업로드 시 기본(첫 번째) 계정으로 전송되어 실패할 수 있습니다.
-          {isHq ? ' 아래 목록의 연필(편집) 버튼으로 태그를 지정하세요: ' : ' 본사 관리자에게 태그 지정을 요청하세요: '}
-          {untagged.map((a) => a.name || a.login_id).join(', ')}
+  // ── 계정 목록 탭 ──
+  function renderList() {
+    return (
+      <>
+        <div className="acc-bar">
+          <input className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="이름 · 아이디 · 소속 검색" />
+          <button className="btn btn-ghost" onClick={() => void openOffboard()}><UserMinus size={15} /> 퇴사 처리</button>
+          <button className="btn btn-primary" onClick={() => { setNErr(''); setCreateOpen(true) }}><Plus size={15} /> 계정 만들기</button>
         </div>
-      )}
-
-      <div className="ledger">
-        <div className="lh"><h2>계정 목록
-          <InfoTip>
-            역할: <b>본사 관리자/경영진</b>은 시스템 전체(계정·설정·발행·연동 설정)를, <b>현장 점검자</b>은 업무 화면을 사용합니다.
-            모듈 권한을 지정하면 해당 계정 사이드바에는 허용된 모듈만 표시됩니다(비면 전체 허용).
-            마지막 본사 관리자는 강등할 수 없습니다.
-            <br />
-            목록은 <b>소속 → 직급/부서 → 이름</b> 순으로 정렬되며, 소속·직급이 <b>미등록</b>인 계정은 맨 아래에 모입니다.
-            <b>소속 태그</b>는 모든 계정의 필수 항목이며, 봇이 이 태그와 같은 태그의 교육청 계정으로 업로드합니다.
-            직급은 별도 항목 없이 <b>부서</b> 칸에 저장됩니다(그래서 라벨이 「직급/부서」입니다).
-            {isHq
-              ? ' 소속·직급/부서 칸의 연필(편집) 버튼으로 계정별 정보를 바로 채울 수 있습니다.'
-              : ' 소속·직급 편집은 본사 권한(관리자·경영진)만 가능합니다.'}
-          </InfoTip></h2></div>
         <div className="twrap">
-          <table className="tbl">
+          <table className="acc-table">
             <thead>
-              <tr>
-                <th>로그인 ID</th><th>이름</th><th>소속 · 직급/부서</th><th>역할</th><th>사용 가능 모듈</th><th style={{ width: 210 }}>관리</th>
-              </tr>
+              <tr><th>아이디</th><th>이름</th><th>소속 · 직급/부서</th><th>역할</th><th>메뉴 권한</th><th /></tr>
             </thead>
             <tbody>
-              {loading && <tr><td colSpan={6}><div className="tstate">불러오는 중…</div></td></tr>}
+              {loading && accounts.length === 0 && <tr><td colSpan={6}><div className="tstate">불러오는 중…</div></td></tr>}
               {!loading && error && <tr><td colSpan={6}><div className="tstate">오류: {error}</div></td></tr>}
-              {!loading && !error && sortedAccounts.map((a) => (
-                <tr key={a.id}>
-                  <td><b>{a.login_id}</b></td>
-                  <td>{a.name || '—'}</td>
-                  <td>
-                    {(() => {
-                      const si = staffReg[a.login_id] || {}
-                      const meta = [si.department, si.phone].filter(Boolean).join(' · ')
-                      return (
-                        <div className="row" style={{ gap: 6, alignItems: 'flex-start', flexWrap: 'nowrap' }}>
-                          <div style={{ minWidth: 0, flex: 1 }}>
-                            {isAffiliation(si.affiliation)
-                              ? <b>{si.affiliation}</b>
-                              : <span className="pillx late" title="소속 태그가 없거나 목록에 없는 값입니다 — 편집 버튼으로 지정하세요">
-                                  {si.affiliation ? `${si.affiliation} (태그 아님)` : '태그 없음'}</span>}
-                            {meta && <div className="muted" style={{ fontSize: 11 }}>{meta}</div>}
-                          </div>
-                          {isHq && (
-                            <button className="btn btn-ghost" style={{ padding: '2px 7px', flex: '0 0 auto' }}
-                              title="소속 · 직급/부서 · 연락처 편집" onClick={() => openReg(a)}>
-                              <Pencil size={12} />
-                            </button>
-                          )}
-                        </div>
-                      )
-                    })()}
-                  </td>
-                  <td>
-                    <select className="select" style={{ width: 140, padding: '4px 8px' }}
-                      value={a.role} disabled={busy === a.id}
-                      onChange={(e) => void changeRole(a, e.target.value)}>
-                      {ROLES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
-                    </select>
-                  </td>
-                  <td>
-                    {a.modules.length === 0
-                      ? <span className="pillx ok">전체 허용</span>
-                      : a.modules.map((m) => (
-                        <span key={m} className="pillx doing" style={{ marginRight: 4 }}>{MODULE_LABEL[m] || m}</span>
-                      ))}
-                  </td>
-                  <td>
-                    <button className="btn btn-ghost" onClick={() => openEdit(a)}>
-                      <Pencil size={13} /> 편집
-                    </button>
-                    <button className="btn btn-ghost" onClick={() => openModules(a)}>모듈 권한</button>
-                    <button className="btn btn-ghost" title="작성 이력 보기"
-                      onClick={() => nav(`/ledger?tab=history&author=${encodeURIComponent(a.login_id)}`)}>
-                      <ScrollText size={13} /> 이력
-                    </button>
-                    <button className="btn btn-ghost" onClick={() => { setPwErr(''); setPwNew(''); setPwTarget(a) }}>
-                      <KeyRound size={13} /> 비밀번호
-                    </button>
-                    <button className="btn btn-ghost" style={{ color: 'var(--red-ink)' }}
-                      onClick={() => { setDelErr(''); setDelTarget(a) }} title="계정 삭제">
-                      <Trash2 size={13} /> 삭제
-                    </button>
-                  </td>
-                </tr>
-              ))}
-              {!loading && !error && accounts.length === 0 && (
+              {!error && rows.map((a) => {
+                const si = staffReg[a.login_id] || {}
+                const eff = effectiveModules(a)
+                const w = eff.filter((k) => WORK_KEYS.includes(k)).length
+                const ad = eff.filter((k) => ADMIN_KEYS.includes(k)).length
+                return (
+                  <tr key={a.id} className="acc-row" onClick={() => openTab(a.id)}>
+                    <td><b>{a.login_id}</b></td>
+                    <td>{a.name || '—'}</td>
+                    <td>
+                      {isAffiliation(si.affiliation)
+                        ? si.affiliation
+                        : SYSTEM_LOGINS.includes(a.login_id) && !si.affiliation ? <span className="acc-mute">—</span>
+                        : <span className="pillx late" title="소속 태그가 없거나 목록에 없는 값입니다 — 계정을 열어 지정하세요">
+                            {si.affiliation ? `${si.affiliation} (태그 아님)` : '태그 없음'}</span>}
+                      {si.department && <span className="acc-mute"> · {si.department}</span>}
+                    </td>
+                    <td>{rolePill(a.role)}</td>
+                    <td className="acc-mute" title={eff.map((k) => MODULE_LABEL[k]).join(', ')}>
+                      업무 {w}/{WORK_KEYS.length} · 관리 {ad}/{ADMIN_KEYS.length}
+                    </td>
+                    <td className="go">{isDirty(a) ? '수정 중 ›' : '열기 ›'}</td>
+                  </tr>
+                )
+              })}
+              {!loading && !error && rows.length === 0 && (
                 <tr><td colSpan={6}><div className="tstate">계정이 없습니다.</div></td></tr>
               )}
             </tbody>
           </table>
         </div>
+        {!error && <div className="acc-mute" style={{ padding: '10px 12px' }}>{rows.length}개 표시</div>}
+      </>
+    )
+  }
+
+  // ── 계정 탭 ──
+  function renderDetail(a: Account) {
+    const base = baseOf(a)
+    const d = draftOf(a)
+    const dirty = isDirty(a)
+    const newRole = roleForModules(d.mods)
+    const roleChanged = !sameSet(d.mods, base.mods) && newRole !== a.role
+    const added = d.mods.filter((k) => !base.mods.includes(k))
+    const removed = base.mods.filter((k) => !d.mods.includes(k))
+    const self = a.login_id === myLogin
+    const losesAccounts = base.mods.includes('adm_accounts') && !d.mods.includes('adm_accounts')
+    const si = staffReg[a.login_id] || {}
+    const open = !!pwOpen[a.id]
+    const toggle = (k: string, on: boolean) => patchDraft(a, { mods: on ? [...d.mods, k] : d.mods.filter((x) => x !== k) })
+    return (
+      <>
+        <div className="acc-head">
+          <div className="acc-avatar">{(a.name || a.login_id).slice(0, 1)}</div>
+          <div>
+            <div className="nm">{a.name || a.login_id} <span className="acc-mute">{a.login_id}</span></div>
+            <div className="acc-mute">
+              {isAffiliation(si.affiliation) ? si.affiliation : '소속 태그 없음'}{si.department ? ` · ${si.department}` : ''} · {rolePill(a.role)}
+            </div>
+          </div>
+          <div className="acts">
+            <button className="btn btn-ghost" onClick={() => nav(`/ledger?tab=history&author=${encodeURIComponent(a.login_id)}`)}>
+              <ScrollText size={14} /> 작성 이력
+            </button>
+            <button className="btn btn-ghost" style={{ color: 'var(--red-ink)' }} onClick={() => { setDelErr(''); setDelTarget(a) }}>
+              <Trash2 size={14} /> 계정 삭제
+            </button>
+          </div>
+        </div>
+
+        <div className="acc-cols">
+          <div>
+            <div className="acc-box">
+              <h4>기본 정보</h4>
+              <label className="field"><span>아이디</span>
+                <input className="input" value={d.login_id} onChange={(e) => patchDraft(a, { login_id: e.target.value })} /></label>
+              <label className="field"><span>이름</span>
+                <input className="input" value={d.name} onChange={(e) => patchDraft(a, { name: e.target.value })} /></label>
+              <label className="field"><span>소속 태그</span>{affSelect(d.aff, (v) => patchDraft(a, { aff: v }))}</label>
+              <label className="field"><span>직급/부서</span>
+                <input className="input" value={d.dept} onChange={(e) => patchDraft(a, { dept: e.target.value })} placeholder="예: 팀장 · 안전점검팀" /></label>
+              <label className="field"><span>연락처</span>
+                <input className="input" value={d.phone} onChange={(e) => patchDraft(a, { phone: e.target.value })} placeholder="예: 010-0000-0000" /></label>
+              {d.login_id.trim() !== base.login_id && (
+                <div className="acc-mute" style={{ marginTop: 8 }}>아이디를 바꾸면 이 계정은 새 아이디로 로그인해야 합니다.</div>
+              )}
+            </div>
+
+            <div className="acc-box" style={{ marginTop: 14 }}>
+              <button type="button" className="acc-fold" onClick={() => setPwOpen((p) => ({ ...p, [a.id]: !open }))}>
+                {open ? <ChevronDown size={16} /> : <ChevronRight size={16} />} 비밀번호 재설정
+              </button>
+              {open && (
+                <div style={{ marginTop: 12 }}>
+                  <label className="field"><span>새 비밀번호</span>
+                    <input className="input" type="password" value={pw1} autoComplete="new-password"
+                      onChange={(e) => { setPw1(e.target.value); setPwErr('') }} /></label>
+                  <label className="field"><span>새 비밀번호 확인</span>
+                    <input className="input" type="password" value={pw2} autoComplete="new-password"
+                      onChange={(e) => { setPw2(e.target.value); setPwErr('') }} /></label>
+                  <div className="row" style={{ gap: 8, alignItems: 'center', marginTop: 10 }}>
+                    <button className="btn btn-primary" disabled={busy === 'pw' || !pw1 || pw1 !== pw2} onClick={() => void resetPw(a)}>
+                      {busy === 'pw' ? '변경 중…' : '비밀번호 변경'}
+                    </button>
+                    <span className="acc-mute" style={pwErr ? { color: 'var(--red-ink)' } : undefined}>
+                      {pwErr || (pw1 && pw2 && pw1 !== pw2 ? '두 칸이 다릅니다' : pw1 && pw1 === pw2 ? '변경할 수 있습니다' : '')}
+                    </span>
+                  </div>
+                  <div className="acc-mute" style={{ marginTop: 8 }}>현재 비밀번호 확인 없이 바로 바뀝니다.</div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="acc-box">
+            <h4>메뉴 권한 <span className="acc-mute">— 체크한 메뉴만 보이고 열립니다</span></h4>
+            {MODULE_GROUPS.map((g) => {
+              const keys = keysOf(g.name)
+              return (
+                <div key={g.name}>
+                  <div className="acc-grp">
+                    {g.name} <span className="acc-mute">{d.mods.filter((k) => keys.includes(k)).length}/{keys.length}</span>
+                    <button type="button" onClick={() => patchDraft(a, { mods: [...new Set([...d.mods, ...keys])] })}>전체 선택</button>
+                    <button type="button" onClick={() => patchDraft(a, { mods: d.mods.filter((k) => !keys.includes(k)) })}>해제</button>
+                    {g.hint && <span className="acc-mute hint">{g.hint}</span>}
+                  </div>
+                  <div className="acc-chk">
+                    {MODULES.filter((m) => m.group === g.name).map((m) => {
+                      const on = d.mods.includes(m.key)
+                      return (
+                        <label key={m.key} className={on ? 'on' : ''}>
+                          <input type="checkbox" checked={on} onChange={(e) => toggle(m.key, e.target.checked)} />{m.label}
+                        </label>
+                      )
+                    })}
+                  </div>
+                </div>
+              )
+            })}
+            {/* 저장 전 미리보기 — 이렇게 저장하면 역할과 메뉴가 어떻게 되는지 */}
+            <div className="acc-preview">
+              {d.mods.length === 0 ? (
+                <div className="bad">메뉴를 하나 이상 선택해야 저장할 수 있습니다.</div>
+              ) : (
+                <>
+                  <div>
+                    역할 {rolePill(a.role)}
+                    {roleChanged && <> → {rolePill(newRole)} <b style={{ color: 'var(--amber-ink)' }}>(바뀜)</b></>}
+                  </div>
+                  {(added.length > 0 || removed.length > 0) && (
+                    <>
+                      <div>새로 열리는 것: {added.length ? added.map((k) => MODULE_LABEL[k]).join(', ') : <span className="acc-mute">없음</span>}</div>
+                      <div>닫히는 것: {removed.length ? <span className="bad">{removed.map((k) => MODULE_LABEL[k]).join(', ')}</span> : <span className="acc-mute">없음</span>}</div>
+                    </>
+                  )}
+                  {losesAccounts && (
+                    <div className="warnline">
+                      {self ? '주의: 내 계정에서 계정·권한 메뉴가 빠집니다. 저장하면 이 화면을 다시 열 수 없습니다.' : '주의: 이 계정은 계정·권한 메뉴를 쓸 수 없게 됩니다.'}
+                      {' '}계정·권한을 가진 계정이 하나도 안 남으면 서버가 저장을 거부합니다.
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="acc-save">
+          {saveErr[a.id]
+            ? <span className="err">{saveErr[a.id]}</span>
+            : dirty && <span className="acc-mute" style={{ marginRight: 'auto' }}>저장하지 않은 변경이 있습니다</span>}
+          <button className="btn btn-ghost" disabled={!dirty || busy === 'save'}
+            onClick={() => { setDrafts((prev) => { const out = { ...prev }; delete out[a.id]; return out }); setSaveErr((p) => ({ ...p, [a.id]: '' })) }}>
+            되돌리기
+          </button>
+          <button className="btn btn-primary" disabled={!dirty || busy === 'save' || d.mods.length === 0} onClick={() => void saveAccount(a)}>
+            {busy === 'save' ? '저장 중…' : '저장'}
+          </button>
+        </div>
+      </>
+    )
+  }
+
+  return (
+    <div className={embedded ? '' : 'page rv'}>
+      {!embedded && <div className="breadcrumb"><Link to="/">홈</Link> / <b>계정·권한</b></div>}
+      <div className="bar">
+        {!embedded && <h2><Users size={20} /> 계정·권한
+          <InfoTip>
+            왼쪽에서 분류(역할·소속)를 고르고, 계정을 누르면 위에 탭으로 열립니다. 아이디·이름·소속·비밀번호·메뉴 권한을 모두 그 탭 안에서 바꿉니다.
+            <br />
+            <b>메뉴 권한</b>에서 체크한 것만 그 계정에 보이고 열립니다. 역할은 따로 고르지 않고, 관리 묶음이 하나라도 있으면 본사 관리자, 없으면 현장 점검자로 표시됩니다.
+            <br />
+            <b>소속 태그</b>는 봇이 교육청 계정을 고르는 기준입니다. 직급은 별도 항목 없이 <b>직급/부서</b> 칸에 저장됩니다.
+          </InfoTip></h2>}
+        <div className="sp" />
+        {msg && <span className={'pillx ' + (msg.ok ? 'ok' : 'late')} style={{ whiteSpace: 'normal' }}>{msg.text}</span>}
+      </div>
+
+      {/* 소속 태그 미지정 경고 — 봇은 제출자 계정의 태그로 교육청 로그인 계정을 고른다 */}
+      {!loading && untaggedWarn.length > 0 && (
+        <div className="pillx late" style={{ display: 'block', padding: '10px 14px', marginBottom: 16, lineHeight: 1.7, whiteSpace: 'normal' }}>
+          <b>소속 태그가 없는 계정 {untaggedWarn.length}개</b> — 이 계정으로 제출한 점검은 교육청 업로드 시 기본(첫 번째) 계정으로 전송되어 실패할 수 있습니다.
+          {' '}계정을 열어 소속 태그를 지정하세요: {untaggedWarn.map((a) => a.name || a.login_id).join(', ')}
+        </div>
+      )}
+
+      <div className="acc-shell">
+        <aside className="acc-side">
+          <h3>계정</h3>
+          {catBtn('all', '전체 계정', accounts.length)}
+          <h3>역할</h3>
+          {catBtn('role:hq', '본사 관리자', countRole('hq'))}
+          {catBtn('role:insp', '현장 점검자', countRole('insp'))}
+          {countRole('etc') > 0 && catBtn('role:etc', '그 밖의 역할', countRole('etc'))}
+          <h3>소속</h3>
+          {affCounts.map((x) => catBtn('aff:' + x.name, x.name, x.n))}
+          {untagged.length > 0 && catBtn('aff:', '태그 없음', untagged.length, untaggedWarn.length > 0)}
+        </aside>
+        <section className="acc-main">
+          <div className="acc-tabs">
+            <button type="button" className={'acc-tab list' + (active === 'list' ? ' on' : '')} onClick={() => setActive('list')}>계정 목록</button>
+            {opened.map((id) => {
+              const a = accounts.find((x) => x.id === id)
+              if (!a) return null
+              return (
+                <button key={id} type="button" className={'acc-tab' + (active === id ? ' on' : '')} onClick={() => setActive(id)}>
+                  {a.name || a.login_id}{isDirty(a) && <span className="dot" title="저장하지 않은 변경">•</span>}
+                  <span className="x" role="button" aria-label="탭 닫기" title="닫기"
+                    onClick={(e) => { e.stopPropagation(); closeTab(id) }}><X size={13} /></span>
+                </button>
+              )
+            })}
+          </div>
+          <div className="acc-body">
+            {activeAcc ? renderDetail(activeAcc) : renderList()}
+          </div>
+        </section>
       </div>
 
       {/* 신규 계정 */}
       {createOpen && (
         <Modal
-          title={<>계정 생성 <InfoTip>소속은 점검표·세금계산서 발행처 자동채움과 교육청 계정(소속별) 선택의 기준이 됩니다. 모듈 권한은 생성 후 목록의 「모듈 권한」에서 지정하세요(기본: 전체 허용).</InfoTip></>}
+          title={<>계정 만들기 <InfoTip>소속은 점검표·세금계산서 발행처 자동채움과 교육청 계정(소속별) 선택의 기준이 됩니다. 만든 뒤 그 계정 탭이 열리면 메뉴 권한을 하나씩 손볼 수 있습니다.</InfoTip></>}
           onClose={() => { if (busy !== 'create') setCreateOpen(false) }}
           footer={
             <>
               <button className="btn btn-ghost" disabled={busy === 'create'} onClick={() => setCreateOpen(false)}>취소</button>
               <button className="btn btn-primary" disabled={busy === 'create'} onClick={() => void createAccount()}>
-                {busy === 'create' ? '생성 중…' : '생성'}
+                {busy === 'create' ? '만드는 중…' : '만들기'}
               </button>
             </>
           }
@@ -529,158 +715,19 @@ export function Accounts({ embedded = false }: { embedded?: boolean } = {}) {
             <label className="field"><span>초기 비밀번호 *</span>
               <input className="input" type="password" value={nPw} autoComplete="new-password"
                 onChange={(e) => setNPw(e.target.value)} /></label>
-            <label className="field"><span>역할</span>
-              <select className="select" value={nRole} onChange={(e) => setNRole(e.target.value)}>
-                {ROLES.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}
+            <label className="field"><span>권한(메뉴)</span>
+              <select className="select" value={nRole === 'hq_admin' ? 'hq_admin' : 'field_inspector'} onChange={(e) => setNRole(e.target.value)}>
+                <option value="field_inspector">업무 메뉴만 (현장 점검자)</option>
+                <option value="hq_admin">업무 + 관리 메뉴 전체 (본사 관리자)</option>
               </select></label>
           </div>
           <div className="formrow" style={{ marginTop: 10 }}>
-            <label className="field"><span>소속 태그 (필수)</span>
-              <select className="select" value={nAff} onChange={(e) => setNAff(e.target.value)}>
-                <option value="">소속 태그 선택</option>
-                {AFFILIATIONS.map((a) => <option key={a} value={a}>{a}</option>)}
-                {/* 목록 밖의 기존 값(구 자유입력)은 보여 주되 저장은 막는다 — 올바른 태그로 다시 고르게 */}
-                {nAff && !isAffiliation(nAff) && <option value={nAff}>{nAff} (목록에 없음)</option>}
-              </select></label>
+            <label className="field"><span>소속 태그 (필수)</span>{affSelect(nAff, setNAff)}</label>
             <label className="field"><span>직급/부서</span>
               <input className="input" value={nDept} onChange={(e) => setNDept(e.target.value)} placeholder="예: 팀장 · 안전점검팀" /></label>
             <label className="field"><span>연락처</span>
               <input className="input" value={nPhone} onChange={(e) => setNPhone(e.target.value)} placeholder="예: 010-0000-0000" /></label>
           </div>
-        </Modal>
-      )}
-
-      {/* 계정 편집(아이디·이름) */}
-      {editTarget && (
-        <Modal
-          title={<>계정 편집 · {editTarget.login_id} <InfoTip>아이디는 이 테넌트 안에서 중복될 수 없습니다. 비밀번호는 「비밀번호」 버튼에서 따로 변경하세요. 아이디를 바꾸면 해당 계정은 새 아이디로 로그인해야 합니다.</InfoTip></>}
-          onClose={() => { if (busy !== 'edit') setEditTarget(null) }}
-          footer={
-            <>
-              <button className="btn btn-ghost" disabled={busy === 'edit'} onClick={() => setEditTarget(null)}>취소</button>
-              <button className="btn btn-primary" disabled={busy === 'edit'} onClick={() => void saveEdit()}>
-                {busy === 'edit' ? '저장 중…' : '저장'}
-              </button>
-            </>
-          }
-        >
-          {eErr && <div className="login-err">{eErr}</div>}
-          <div className="formrow">
-            <label className="field"><span>로그인 ID *</span>
-              <input className="input" value={eLogin} onChange={(e) => setELogin(e.target.value)} placeholder="예: insp-kim" /></label>
-            <label className="field"><span>이름</span>
-              <input className="input" value={eName} onChange={(e) => setEName(e.target.value)} placeholder="예: 김조사" /></label>
-          </div>
-          <div className="formrow" style={{ marginTop: 10 }}>
-            <label className="field"><span>소속 태그 (필수)</span>
-              <select className="select" value={eAff} onChange={(e) => setEAff(e.target.value)}>
-                <option value="">소속 태그 선택</option>
-                {AFFILIATIONS.map((a) => <option key={a} value={a}>{a}</option>)}
-                {/* 목록 밖의 기존 값(구 자유입력)은 보여 주되 저장은 막는다 — 올바른 태그로 다시 고르게 */}
-                {eAff && !isAffiliation(eAff) && <option value={eAff}>{eAff} (목록에 없음)</option>}
-              </select></label>
-            <label className="field"><span>직급/부서</span>
-              <input className="input" value={eDept} onChange={(e) => setEDept(e.target.value)} placeholder="예: 팀장 · 안전점검팀" /></label>
-            <label className="field"><span>연락처</span>
-              <input className="input" value={ePhone} onChange={(e) => setEPhone(e.target.value)} placeholder="예: 010-0000-0000" /></label>
-          </div>
-        </Modal>
-      )}
-
-      {/* 모듈 권한 편집 */}
-      {modTarget && (
-        <Modal
-          title={`모듈 권한 · ${modTarget.login_id}`}
-          onClose={() => { if (busy !== 'modules') setModTarget(null) }}
-          footer={
-            <>
-              <button className="btn btn-ghost" disabled={busy === 'modules'} onClick={() => setModTarget(null)}>취소</button>
-              <button className="btn btn-primary" disabled={busy === 'modules'} onClick={() => void saveModules()}>
-                {busy === 'modules' ? '저장 중…' : '저장'}
-              </button>
-            </>
-          }
-        >
-          <div className="row" style={{ gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
-            <button className="btn btn-ghost" onClick={() => setModSel([])}>전체 허용(제한 없음)</button>
-            <button className="btn btn-ghost" onClick={() => setModSel(MODULES.filter((m) => m.group === '업무').map((m) => m.key))}>업무만</button>
-            <button className="btn btn-ghost" onClick={() => setModSel(MODULES.map((m) => m.key))}>모두 선택</button>
-          </div>
-          {['업무', '본사'].map((g) => (
-            <div key={g} style={{ marginBottom: 10 }}>
-              <b style={{ fontSize: 12.5 }}>{g}</b>
-              <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
-                {MODULES.filter((m) => m.group === g).map((m) => {
-                  const on = modSel.includes(m.key)
-                  return (
-                    <button key={m.key} type="button"
-                      className={'pillx ' + (on ? 'doing' : 'na')}
-                      style={{ cursor: 'pointer', border: on ? '1px solid var(--violet)' : '1px solid var(--line)' }}
-                      onClick={() => setModSel((prev) => on ? prev.filter((x) => x !== m.key) : [...prev, m.key])}>
-                      {on && <Check size={11} style={{ verticalAlign: '-1px', marginRight: 3 }} />}{m.label}
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-          ))}
-          <div className="muted" style={{ fontSize: 11.5, marginTop: 8 }}>
-            {modSel.length === 0
-              ? '아무것도 선택하지 않으면 전체 모듈이 허용됩니다.'
-              : `선택한 ${modSel.length}개 모듈만 이 계정의 사이드바에 표시됩니다.`}
-          </div>
-        </Modal>
-      )}
-
-      {/* 소속·직급(부서)·연락처 인라인 편집 — 본사 권한 전용 */}
-      {regTarget && (
-        <Modal
-          title={<>소속·직급 편집 · {regTarget.login_id} <InfoTip>직급은 별도 항목이 없어 <b>부서</b> 칸에 함께 저장됩니다(예: 「팀장 · 안전점검팀」). 소속은 점검표·세금계산서 발행처 자동채움과 교육청 계정(소속별) 선택의 기준이 됩니다. 저장하면 목록이 소속·직급 순으로 다시 정렬됩니다.</InfoTip></>}
-          onClose={() => { if (busy !== 'reg') setRegTarget(null) }}
-          footer={
-            <>
-              <button className="btn btn-ghost" disabled={busy === 'reg'} onClick={() => setRegTarget(null)}>취소</button>
-              <button className="btn btn-primary" disabled={busy === 'reg'} onClick={() => void saveReg()}>
-                {busy === 'reg' ? '저장 중…' : '저장'}
-              </button>
-            </>
-          }
-        >
-          {rErr && <div className="login-err">{rErr}</div>}
-          <div className="formrow">
-            <label className="field"><span>소속 태그 (필수)</span>
-              <select className="select" value={rAff} onChange={(e) => setRAff(e.target.value)}>
-                <option value="">소속 태그 선택</option>
-                {AFFILIATIONS.map((a) => <option key={a} value={a}>{a}</option>)}
-                {/* 목록 밖의 기존 값(구 자유입력)은 보여 주되 저장은 막는다 — 올바른 태그로 다시 고르게 */}
-                {rAff && !isAffiliation(rAff) && <option value={rAff}>{rAff} (목록에 없음)</option>}
-              </select></label>
-            <label className="field"><span>직급/부서</span>
-              <input className="input" value={rDept} onChange={(e) => setRDept(e.target.value)} placeholder="예: 팀장 · 안전점검팀" /></label>
-            <label className="field"><span>연락처</span>
-              <input className="input" value={rPhone} onChange={(e) => setRPhone(e.target.value)} placeholder="예: 010-0000-0000" /></label>
-          </div>
-        </Modal>
-      )}
-
-      {/* 비밀번호 재설정 */}
-      {pwTarget && (
-        <Modal
-          title={<>비밀번호 재설정 · {pwTarget.login_id} <InfoTip>관리자 재설정은 현재 비밀번호 확인 없이 즉시 적용됩니다. 본인 변경은 마이페이지에서.</InfoTip></>}
-          onClose={() => { if (busy !== 'pw') setPwTarget(null) }}
-          footer={
-            <>
-              <button className="btn btn-ghost" disabled={busy === 'pw'} onClick={() => setPwTarget(null)}>취소</button>
-              <button className="btn btn-primary" disabled={busy === 'pw'} onClick={() => void resetPw()}>
-                {busy === 'pw' ? '재설정 중…' : '재설정'}
-              </button>
-            </>
-          }
-        >
-          {pwErr && <div className="login-err">{pwErr}</div>}
-          <label className="field"><span>새 비밀번호</span>
-            <input className="input" type="password" value={pwNew} autoComplete="new-password"
-              onChange={(e) => setPwNew(e.target.value)} /></label>
         </Modal>
       )}
 

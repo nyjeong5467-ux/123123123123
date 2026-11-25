@@ -20,6 +20,7 @@ import StaffAttendance from './staff/StaffAttendance'
 import { ResumeEditModal } from './staff/StaffResume'
 import { type ContactData, StaffComplaintsPane, complaintCount, useContactData, useStaffComplaints } from '../contact/StaffComplaints'
 import '../../styles/staff.css'
+import { isInspectorAcct } from '../../lib/perms'
 
 type Person = { login: string; name: string; role: string; affiliation: string }
 type SubTab = 'today' | 'schools' | 'att' | 'cmp'
@@ -55,7 +56,7 @@ export default function ConsoleStaffHistory() {
       try {
         // [170] 지연 줄이기 — 전체 기록 집계(/history/authors)는 기다리지 않고 따로 불러온다(아래 effect)
         const [u, r, sc, rs, at] = await Promise.all([
-          api<UserAcc[]>('/users').catch(() => [] as UserAcc[]),
+          api<UserAcc[]>('/users/roster').catch(() => [] as UserAcc[]),
           getDoc<Record<string, StaffReg>>('staff-registry').catch(() => ({})),
           getDoc<SchedDoc>('schedules').catch(() => ({} as SchedDoc)),
           getDoc<ResumeDoc>('staff-resumes').catch(() => ({} as ResumeDoc)),
@@ -85,7 +86,7 @@ export default function ConsoleStaffHistory() {
   const people: Person[] = useMemo(() => {
     const m = new Map<string, Person>()
     for (const u of users) {
-      if (u.role !== 'field_inspector' || !u.login_id) continue
+      if (!isInspectorAcct(u) || !u.login_id) continue
       m.set(u.login_id, { login: u.login_id, name: u.name || u.login_id, role: u.role, affiliation: reg[u.login_id]?.affiliation || '' })
     }
     for (const a of authors) {

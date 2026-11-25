@@ -10,6 +10,7 @@ import { useAuth } from '../lib/auth'
 import { Modal } from '../components/Modal'
 import { InfoTip } from '../components/InfoTip'
 import '../styles/sessions.css'
+import { seesAll } from '../lib/perms'
 
 type School = {
   id: string
@@ -158,7 +159,7 @@ export function Sessions({ embedded = false }: { embedded?: boolean } = {}) {
       .then((d) => { if (alive) setSchools(d) })
       .catch((e) => { if (alive) setError(e instanceof Error ? e.message : '오류') })
     api<{ role?: string }>('/auth/me')
-      .then((d) => { if (alive) setIsHq(HQ_ROLES.includes(d.role || '')) })
+      .then((d) => { if (alive) setIsHq(seesAll(d)) })
       .catch(() => {})
     void loadSessions()
     return () => { alive = false }

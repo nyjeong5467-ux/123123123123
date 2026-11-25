@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ExternalLink, Send, Unlink } from 'lucide-react'
 import { api } from '../lib/api'
+import { can } from '../lib/perms'
 
 type Status = { configured: boolean; linked: boolean; linked_at: string; bot_username: string }
 type LinkOut = { code: string; bot_username: string; link: string; expires_in: number }
@@ -24,7 +25,7 @@ export function TelegramLinkCard() {
   useEffect(() => {
     void load()
     api<{ role?: string }>('/auth/me')
-      .then((u) => setIsHq(u?.role === 'hq_admin' || u?.role === 'executive'))
+      .then((u) => setIsHq(can(u, 'system')))
       .catch(() => {})
     return () => { if (pollRef.current) window.clearInterval(pollRef.current) }
   }, [])

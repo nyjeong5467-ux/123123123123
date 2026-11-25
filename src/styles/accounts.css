@@ -1,0 +1,91 @@
+/* 계정·권한 — 왼쪽 분류 + 탭(교육 화면과 같은 구조). 계정을 누르면 위에 탭으로 열리고, 그 안에서 모두 바꾼다. */
+.acc-shell {
+  display: grid; grid-template-columns: 220px minmax(0, 1fr);
+  background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; min-height: 620px;
+}
+.acc-side { border-right: 1px solid var(--line); padding: 14px 0 16px; background: var(--card-2); }
+.acc-side h3 { font-size: 11.5px; color: var(--muted); margin: 14px 18px 6px; font-weight: 800; letter-spacing: 0.3px; }
+.acc-side h3:first-child { margin-top: 0; }
+.acc-cat {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 18px; border: 0; background: transparent;
+  text-align: left; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--ink); cursor: pointer;
+  border-left: 3px solid transparent;
+}
+.acc-cat:hover { background: var(--violet-soft); }
+.acc-cat.on { background: var(--violet-soft); color: var(--violet); border-left-color: var(--violet); font-weight: 800; }
+.acc-cat .n { margin-left: auto; color: var(--muted); font-size: 12.5px; font-weight: 600; }
+.acc-cat.warn .n { color: var(--red-ink); font-weight: 800; }
+
+.acc-main { min-width: 0; display: flex; flex-direction: column; }
+.acc-tabs {
+  display: flex; align-items: flex-end; gap: 2px; padding: 10px 12px 0;
+  border-bottom: 2px solid var(--violet); background: var(--card-2); overflow-x: auto;
+}
+.acc-tab {
+  display: inline-flex; align-items: center; gap: 6px; padding: 8px 10px 8px 14px; border: 1px solid var(--line); border-bottom: 0;
+  border-radius: 10px 10px 0 0; background: var(--card); color: var(--ink-2); font: inherit; font-size: 13px; font-weight: 700;
+  cursor: pointer; white-space: nowrap;
+}
+.acc-tab.list { padding-right: 14px; }
+.acc-tab.on { background: var(--violet); border-color: var(--violet); color: #fff; }
+.acc-tab .dot { color: var(--amber); font-size: 15px; line-height: 1; }
+.acc-tab.on .dot { color: #ffd45e; }
+.acc-tab .x { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; border-radius: 99px; opacity: 0.7; }
+.acc-tab .x:hover { opacity: 1; background: rgba(0, 0, 0, 0.12); }
+.acc-tab.on .x:hover { background: rgba(255, 255, 255, 0.25); }
+.acc-body { padding: 18px 20px 20px; flex: 1; min-width: 0; }
+
+.acc-bar { display: flex; gap: 10px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+.acc-bar .input { flex: 1; min-width: 200px; }
+.acc-table { width: 100%; border-collapse: collapse; }
+.acc-table th { text-align: left; font-size: 12px; color: var(--muted); padding: 10px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.acc-table td { padding: 11px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; font-size: 13.5px; }
+.acc-table tr.acc-row { cursor: pointer; }
+.acc-table tr.acc-row:hover { background: var(--violet-soft); }
+.acc-table .go { color: var(--violet); font-weight: 800; text-align: right; }
+.acc-mute { color: var(--muted); font-size: 12.5px; font-weight: 500; }
+
+.acc-head { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; flex-wrap: wrap; }
+.acc-avatar {
+  width: 52px; height: 52px; border-radius: 50%; background: var(--violet-soft); color: var(--violet);
+  display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 20px; flex: 0 0 auto;
+}
+.acc-head .nm { font-size: 19px; font-weight: 800; }
+.acc-head .acts { margin-left: auto; display: flex; gap: 8px; }
+.acc-cols { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 16px; align-items: start; }
+.acc-box { border: 1px solid var(--line); border-radius: 14px; padding: 16px; background: var(--card); }
+.acc-box h4 { margin: 0 0 12px; font-size: 14px; font-weight: 800; }
+.acc-box .field { display: flex; flex-direction: column; align-items: stretch; gap: 5px; margin-bottom: 11px; }
+.acc-box .field .input, .acc-box .field .select { width: 100%; }
+.acc-box .field:last-child { margin-bottom: 0; }
+.acc-fold {
+  display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: transparent; padding: 0;
+  font: inherit; font-weight: 800; font-size: 14px; color: var(--ink); cursor: pointer; text-align: left;
+}
+.acc-fold svg { color: var(--muted); }
+.acc-grp { display: flex; gap: 10px; align-items: center; font-weight: 800; font-size: 13px; margin: 4px 0 8px; }
+.acc-grp button { border: 0; background: transparent; padding: 0; font: inherit; font-size: 12px; font-weight: 700; color: var(--violet); cursor: pointer; }
+.acc-grp .hint { font-weight: 500; }
+.acc-chk { display: grid; grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 6px; margin-bottom: 14px; }
+.acc-chk label {
+  display: flex; gap: 8px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px;
+  cursor: pointer; font-size: 13px; min-width: 0;
+}
+.acc-chk label.on { border-color: var(--violet); background: var(--violet-soft); font-weight: 700; }
+.acc-chk input { accent-color: var(--violet); width: 16px; height: 16px; flex: 0 0 auto; }
+.acc-preview { padding: 12px 14px; border-radius: 12px; background: var(--violet-soft); font-size: 13px; line-height: 1.75; }
+.acc-preview .bad { color: var(--red-ink); }
+.acc-preview .warnline { color: var(--red-ink); font-weight: 700; }
+.acc-save {
+  position: sticky; bottom: 0; display: flex; gap: 8px; justify-content: flex-end; align-items: center;
+  margin-top: 16px; padding: 12px 0 2px; border-top: 1px solid var(--line); background: var(--card);
+}
+.acc-save .err { color: var(--red-ink); font-size: 13px; font-weight: 700; margin-right: auto; }
+
+@media (max-width: 1100px) {
+  .acc-cols { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 820px) {
+  .acc-shell { grid-template-columns: minmax(0, 1fr); }
+  .acc-side { border-right: 0; border-bottom: 1px solid var(--line); }
+}

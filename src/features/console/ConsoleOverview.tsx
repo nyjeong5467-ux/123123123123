@@ -17,6 +17,7 @@ import ContactSendModal from '../contact/ContactSendModal'
 import StaffAssignModal from './staff/StaffAssignModal'
 import type { SchoolLite } from './staff/staffData'
 import '../../styles/contact.css'
+import { isInspectorAcct } from '../../lib/perms'
 
 // ── 경영 현황 탭 — 회사 관리자용 경영 지표·이력·편집형 경영 콘텐츠만.
 //    (학교별 업무 진행률·학교 대장은 홈/학교 탭 담당 — 중복 제거. 집계 API 1회씩만 호출.)
@@ -68,7 +69,7 @@ export default function ConsoleOverview() {
     let alive = true
     Promise.all([
       api<School[]>('/schools').catch(() => [] as School[]),
-      api<UserAcc[]>('/users').catch(() => null),
+      api<UserAcc[]>('/users/roster').catch(() => null),
       api<Complaint[]>('/complaints').catch(() => [] as Complaint[]),
       api<Visit[]>('/visits').catch(() => [] as Visit[]),
       getDoc<MetaDoc>(META_KEY).catch(() => ({} as MetaDoc)),
@@ -104,7 +105,7 @@ export default function ConsoleOverview() {
     return () => { alive = false }
   }, [ackLogins])
 
-  const inspectors = useMemo(() => users.filter((u) => u.role === 'field_inspector' && u.login_id)
+  const inspectors = useMemo(() => users.filter((u) => isInspectorAcct(u) && u.login_id)
     .map((u) => ({ login: u.login_id, name: u.name || u.login_id })).sort((a, b) => a.name.localeCompare(b.name, 'ko')), [users])
   const me = useMemo(() => users.find((u) => u.login_id === user?.login)?.name || user?.login || '관리자', [users, user])
 

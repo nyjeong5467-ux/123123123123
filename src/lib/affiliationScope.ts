@@ -7,6 +7,7 @@
 //    (staff-registry 태그는 누락·오타가 있어 담당학교 기반이 더 정확.)
 import { useCallback, useEffect, useState } from 'react'
 import { api } from './api'
+import { seesAll } from './perms'
 
 const SUPER_LOGIN = 'admin'
 const SUPER_ROLES = ['hq_admin', 'executive']
@@ -16,6 +17,14 @@ function normAffil(a?: string | null): string {
   const s = (a || '').trim()
   return s === '한국산업협회' ? '한국산업안전협회' : s
 }
+
+// 소속 → 회사 그룹. 목록에 없는 소속은 소속명이 곧 그룹(그 회사끼리만 열람).
+const COMPANY_GROUP: Record<string, string> = {
+  한국산업안전협회: '한국산업안전협회 그룹',
+  국민안전기술원: '한국산업안전협회 그룹',
+}
+const groupOf = (affil: string) => COMPANY_GROUP[affil] ?? affil
+
 
 type ScopeState = {
   ready: boolean
@@ -58,7 +67,7 @@ export function useAffiliationScope(): AffiliationScope {
       setState({
         ready: true,
         isSuper: (me?.login_id || me?.login || '') === SUPER_LOGIN
-          || SUPER_ROLES.includes(me?.role || ''),
+          || seesAll(me),
         myAffil, affilById, affilByName,
       })
     })
@@ -74,7 +83,7 @@ export function useAffiliationScope(): AffiliationScope {
         (school?.name && state.affilByName[normNameKey(school.name)]) ||
         (school?.name && state.affilByName[school.name]) ||
         ''
-      return a === state.myAffil
+      return !!a && groupOf(a) === groupOf(state.myAffil)
     },
     [state],
   )

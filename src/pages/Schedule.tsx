@@ -14,6 +14,7 @@ import {
 } from '../features/schedule/MasterCalendar'
 import MasterBoard from '../features/schedule/MasterBoard'
 import '../styles/schedule.css'
+import { hasBox, isInspectorAcct } from '../lib/perms'
 
 type Me = { role: string; name?: string; login_id?: string }
 type Account = { name: string; role: string; login_id: string }
@@ -91,10 +92,10 @@ export function Schedule() {
         ])
         if (!alive) return
         setDoc(d); setMe(m)
-        if (m && HQ_ROLES.includes(m.role)) {
+        if (hasBox(m, 'ops')) {
           try {
-            const users = await api<Account[]>('/users')
-            if (alive) setAccNames(users.filter((u) => u.role === 'field_inspector' && u.name).map((u) => u.name))
+            const users = await api<Account[]>('/users/roster')
+            if (alive) setAccNames(users.filter((u) => isInspectorAcct(u) && u.name).map((u) => u.name))
           } catch { /* 점검자 계정 없으면 무시 */ }
           try {
             const sc = await api<{ id: string; name: string; manager?: string; inspection_agency?: string }[]>('/schools')
@@ -112,7 +113,7 @@ export function Schedule() {
     return () => { alive = false }
   }, [])
 
-  const isHq = me ? HQ_ROLES.includes(me.role) : false
+  const isHq = hasBox(me, 'ops')
   // 'admin' 계정과 관리자 권한(본사 관리자·경영진)은 '모든 학교'(타 소속 포함) 노출 — 점검자는 담당/전체(소속)만.
   const isSuper = me?.login_id === 'admin' || isHq
   // 기본 탭: 관리자/경영진 → 종합관리표(전체 현황 우선), 점검자 → 내 근무표.

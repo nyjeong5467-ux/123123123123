@@ -63,7 +63,7 @@ export function useStaffProfiles(): StaffProfile[] {
   useEffect(() => {
     let alive = true
     Promise.all([
-      api<{ login_id: string; name?: string }[]>('/users').catch(() => []),
+      api<{ login_id: string; name?: string }[]>('/users/roster').catch(() => []),
       api<{ doc: Record<string, { affiliation?: string; department?: string }> | null }>('/ops/docs/staff-registry')
         .then((r) => r.doc || {}).catch(() => ({} as Record<string, { affiliation?: string; department?: string }>)),
     ]).then(([users, reg]) => {

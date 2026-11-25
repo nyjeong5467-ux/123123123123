@@ -9,6 +9,7 @@ import { useTheme } from '../lib/theme'
 import { useAuth } from '../lib/auth'
 import { api } from '../lib/api'
 import { InfoTip } from '../components/InfoTip'
+import { can, roleIf } from '../lib/perms'
 
 // 메일 템플릿 카드 — 이름·제목·본문까지 편집형(/mail/defaults 의 templates 배열)
 type MailTemplate = { id: string; name: string; subject: string; body: string }
@@ -21,7 +22,11 @@ type MyMailSettings = {
   provider: string   // naver | gmail | daum | custom
   smtp_host: string
   smtp_port: number
+  recv?: string        // imap | pop3 — 받는 방식
+  recv_host?: string
+  recv_port?: number
   has_password: boolean
+  servers?: { send: string; receive: string }   // 실제로 접속하는 서버(표시용)
 }
 
 
@@ -191,6 +196,9 @@ export function SettingsPage() {
   const [myPw, setMyPw] = useState('')
   const [myBusy, setMyBusy] = useState('')
   const [myMsg, setMyMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [myUnlinkAsk, setMyUnlinkAsk] = useState(false)   // 연동 해제 확인 단계
+  // 연결 테스트 결과 — 보내기(SMTP)·받기(IMAP/POP3)를 따로 보여 준다
+  const [myTest, setMyTest] = useState<{ send: { ok: boolean; message: string }; receive: { ok: boolean; message: string } } | null>(null)
 
   useEffect(() => {
     let alive = true
@@ -204,7 +212,7 @@ export function SettingsPage() {
       .then((d) => { if (alive) setMymail(d.settings) })
       .catch(() => { if (alive) setMymail(null) })
     api<{ role: string }>('/auth/me')
-      .then((d) => { if (alive) setRole(d.role) })
+      .then((d) => { if (alive) setRole(roleIf(can(d, 'system'))) })
       .catch(() => { if (alive) setRole(null) })
     return () => { alive = false }
   }, [])
@@ -253,6 +261,7 @@ export function SettingsPage() {
     if (!mymail) return
     setMyBusy('save')
     setMyMsg(null)
+    setMyTest(null)
     try {
       const d = await api<{ ok: boolean; settings: MyMailSettings }>('/mail/my-settings', {
         method: 'PUT',
@@ -268,12 +277,33 @@ export function SettingsPage() {
     }
   }
 
+  // 연동 해제 — 저장된 주소·앱 비밀번호를 서버에서 지운다. 실수 방지로 한 번 더 눌러야 실행된다.
+  async function unlinkMyMail() {
+    if (!myUnlinkAsk) { setMyUnlinkAsk(true); return }
+    setMyBusy('unlink')
+    setMyMsg(null)
+    setMyTest(null)
+    try {
+      const d = await api<{ ok: boolean; settings: MyMailSettings }>('/mail/my-settings', { method: 'DELETE' })
+      setMymail(d.settings)
+      setMyPw('')
+      setMyMsg({ ok: true, text: '이메일 연동을 해제했습니다. 저장된 주소와 앱 비밀번호를 지웠습니다.' })
+    } catch (e) {
+      setMyMsg({ ok: false, text: e instanceof Error ? e.message : '연동 해제 실패' })
+    } finally {
+      setMyBusy('')
+      setMyUnlinkAsk(false)
+    }
+  }
+
   async function testMyMail() {
     setMyBusy('test')
     setMyMsg(null)
+    setMyTest(null)
     try {
-      const d = await api<{ ok: boolean; message: string }>('/mail/my-test', { method: 'POST' })
+      const d = await api<{ ok: boolean; message: string; send?: { ok: boolean; message: string }; receive?: { ok: boolean; message: string } }>('/mail/my-test', { method: 'POST' })
       setMyMsg({ ok: d.ok, text: d.message })
+      setMyTest(d.send && d.receive ? { send: d.send, receive: d.receive } : null)
     } catch (e) {
       setMyMsg({ ok: false, text: e instanceof Error ? e.message : '연결 테스트 실패' })
     } finally {
@@ -515,7 +545,15 @@ export function SettingsPage() {
                     <option value="naver">네이버</option>
                     <option value="gmail">구글(Gmail)</option>
                     <option value="daum">다음</option>
-                    <option value="custom">직접 입력(SMTP)</option>
+                    <option value="custom">직접 입력</option>
+                  </select>
+                </label>
+                <label className="field">
+                  <span>받는 방식</span>
+                  <select className="select" value={mymail.recv || 'imap'}
+                    onChange={(e) => setMymail({ ...mymail, recv: e.target.value })}>
+                    <option value="imap">IMAP</option>
+                    <option value="pop3">POP3</option>
                   </select>
                 </label>
                 {mymail.provider === 'custom' && (
@@ -529,6 +567,16 @@ export function SettingsPage() {
                       <span>SMTP 포트</span>
                       <input className="input" type="number" value={mymail.smtp_port}
                         onChange={(e) => setMymail({ ...mymail, smtp_port: Number(e.target.value) || 465 })} />
+                    </label>
+                    <label className="field">
+                      <span>받는 서버({(mymail.recv || 'imap') === 'pop3' ? 'POP3' : 'IMAP'}) 호스트</span>
+                      <input className="input" value={mymail.recv_host || ''} placeholder={(mymail.recv || 'imap') === 'pop3' ? 'pop.example.com' : 'imap.example.com'}
+                        onChange={(e) => setMymail({ ...mymail, recv_host: e.target.value })} />
+                    </label>
+                    <label className="field" style={{ width: 100 }}>
+                      <span>받는 포트</span>
+                      <input className="input" type="number" value={mymail.recv_port || ((mymail.recv || 'imap') === 'pop3' ? 995 : 993)}
+                        onChange={(e) => setMymail({ ...mymail, recv_port: Number(e.target.value) || 0 })} />
                     </label>
                   </>
                 )}
@@ -546,7 +594,40 @@ export function SettingsPage() {
                 <button className="btn btn-ghost" onClick={() => void testMyMail()} disabled={myBusy !== ''}>
                   <Send size={14} /> {myBusy === 'test' ? '확인 중…' : '연결 테스트'}
                 </button>
-                {myMsg && <span className={'pillx ' + (myMsg.ok ? 'ok' : 'late')}>{myMsg.text}</span>}
+                {(mymail.has_password || mymail.address) && (
+                  myUnlinkAsk ? (
+                    <>
+                      <button className="btn btn-ghost" style={{ color: 'var(--red-ink)', borderColor: 'var(--red-ink)' }}
+                        onClick={() => void unlinkMyMail()} disabled={myBusy !== ''}>
+                        {myBusy === 'unlink' ? '해제 중…' : '정말 해제'}
+                      </button>
+                      <button className="btn btn-ghost" onClick={() => setMyUnlinkAsk(false)} disabled={myBusy !== ''}>취소</button>
+                    </>
+                  ) : (
+                    <button className="btn btn-ghost" style={{ color: 'var(--red-ink)' }}
+                      onClick={() => void unlinkMyMail()} disabled={myBusy !== ''}>연동 해제</button>
+                  )
+                )}
+                {myMsg && !myTest && <span className={'pillx ' + (myMsg.ok ? 'ok' : 'late')}>{myMsg.text}</span>}
+              </div>
+              {myTest && (
+                <div style={{ marginTop: 12, display: 'grid', gap: 6, fontSize: 13.5 }}>
+                  <div><span className={'pillx ' + (myTest.send.ok ? 'ok' : 'late')}>{myTest.send.ok ? '보내기 정상' : '보내기 실패'}</span> <span style={{ marginLeft: 6 }}>{myTest.send.message}</span></div>
+                  <div><span className={'pillx ' + (myTest.receive.ok ? 'ok' : 'late')}>{myTest.receive.ok ? '받기 정상' : '받기 실패'}</span> <span style={{ marginLeft: 6 }}>{myTest.receive.message}</span></div>
+                </div>
+              )}
+              <div className="muted" style={{ marginTop: 14, fontSize: 12.5, lineHeight: 1.7 }}>
+                {mymail.servers && (mymail.servers.send || mymail.servers.receive) && (
+                  <div>접속 서버 — 보내기: <b>{mymail.servers.send || '미설정'}</b> · 받기: <b>{mymail.servers.receive || '미설정'}</b> <span>(저장하면 갱신)</span></div>
+                )}
+                {mymail.provider === 'naver' && (
+                  <div style={{ marginTop: 6 }}>
+                    <b>네이버 연동 순서</b><br />
+                    ① 네이버 메일 › 환경설정 › POP3/IMAP 설정에서 <b>POP3/SMTP 사용</b> 또는 <b>IMAP/SMTP 사용</b>을 켭니다. 켠 쪽과 위 [받는 방식]을 같게 고르세요.<br />
+                    ② 네이버 › 내정보 › 보안설정 › 2단계 인증 › <b>애플리케이션 비밀번호</b>를 새로 만들어 위 칸에 넣습니다(네이버 로그인 비밀번호가 아닙니다).<br />
+                    ③ [연동 저장] 후 [연결 테스트]로 보내기·받기를 확인합니다. 이메일 주소는 아이디만 적어도 됩니다.
+                  </div>
+                )}
               </div>
             </>
           )}

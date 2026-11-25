@@ -16,6 +16,7 @@ import { Modal } from '../components/Modal'
 import { useTableQuery, type FilterDef } from '../lib/useTableQuery'
 import '../styles/hier.css'
 import '../styles/eduws.css'
+import { can } from '../lib/perms'
 
 // ── 타입 ──
 type Me = { login_id?: string; name?: string; role?: string }
@@ -124,7 +125,7 @@ export function Education() {
   const [ov, setOv] = useState<Overview | null>(null)
   const [ovErr, setOvErr] = useState('')
   const [ovReload, setOvReload] = useState(0)
-  const isHq = !!me && HQ_ROLES.includes(me.role || '')
+  const isHq = can(me, 'education.manage')
   const isSuper = ov?.scope === 'all'
 
   useEffect(() => {

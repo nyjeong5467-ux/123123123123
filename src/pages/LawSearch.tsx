@@ -14,6 +14,7 @@ import {
 import { api } from '../lib/api'
 import { Modal } from '../components/Modal'
 import '../styles/law.css'
+import { can } from '../lib/perms'
 
 // ---------- 타입 ----------
 type Law = { law_id: string; mst: string; name: string; kind: string; eff_date: string; article_count: number; annex_count: number; fetched_at: string }
@@ -166,7 +167,7 @@ export function LawSearch() {
   // 본사 관리자 여부 — /auth/me 의 role(hq_admin·executive)
   const [isHq, setIsHq] = useState(false)
   useEffect(() => {
-    api<{ role?: string }>('/auth/me').then((me) => setIsHq(me.role === 'hq_admin' || me.role === 'executive')).catch(() => setIsHq(false))
+    api<{ role?: string }>('/auth/me').then((me) => setIsHq(can(me, 'system'))).catch(() => setIsHq(false))
   }, [])
 
   const [laws, setLaws] = useState<Law[]>([])

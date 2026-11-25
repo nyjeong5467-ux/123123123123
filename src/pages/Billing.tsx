@@ -16,6 +16,7 @@ import { api } from '../lib/api'
 import { Modal } from '../components/Modal'
 import { InfoTip } from '../components/InfoTip'
 import '../styles/billingws.css'
+import { can, roleIf } from '../lib/perms'
 
 type School = { id: string; name: string }
 type Account = { name: string; role: string; login_id: string }
@@ -225,9 +226,9 @@ export function Billing({ embedded = false }: { embedded?: boolean } = {}) {
   useEffect(() => {
     let alive = true
     api<School[]>('/schools').then((d) => { if (alive) setSchools(d) }).catch(() => {})
-    api<Account[]>('/users').then((d) => { if (alive) setStaffNames(d.filter((u) => u.name).map((u) => u.name)) }).catch(() => {})
+    api<Account[]>('/users/roster').then((d) => { if (alive) setStaffNames(d.filter((u) => u.name).map((u) => u.name)) }).catch(() => {})
     // 역할 조회 — 실패 시 비본사로 간주(경영자 장부·연동설정·국세청 숨김)
-    api<Me>('/auth/me').then((d) => { if (alive) setMe({ role: d.role, modules: Array.isArray(d.modules) ? d.modules : [] }) }).catch(() => { if (alive) setMe(null) })
+    api<Me>('/auth/me').then((d) => { if (alive) setMe({ role: roleIf(can(d, 'billing.settings')), modules: Array.isArray(d.modules) ? d.modules : [] }) }).catch(() => { if (alive) setMe(null) })
     api<{ settings: EcountSettings }>('/billing/settings').then((d) => { if (alive) setSettings(d.settings) }).catch(() => { if (alive) setSettings(null) })
     api<{ doc: ExtrasDoc | null }>('/ops/docs/billing-extras').then((d) => {
       if (alive) {
