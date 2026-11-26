@@ -73,7 +73,16 @@ export function InspectionSheetBody({ sheet }: { sheet: SheetData }) {
   const mainSig = sheet.parts.flatMap((p) => p.signatures).find((s) => s.signer || s.image_ref || s.image_data)
   type Cell = { title: string; name: string; imageRef?: string | null; imageData?: string | null }
   const cells: Cell[] = line.map((st) => ({ title: st.title, name: '' }))
-  if (finalSigner || signImageRef || mainSig?.image_data) {
+  // [191] 담당자(주확인자) 칸은 결재선의 같은 직책 서명 이미지를 먼저 쓴다 — 서명을 고쳐 다시 제출하면 결재선 서명만
+  //       새 것으로 바뀌고 주서명은 옛 것(점 하나)으로 남아, 제대로 된 서명이 있는데도 칸이 빈 것처럼 나왔다(담양금성중 11-26).
+  const primaryTitle = cells[primary]?.title
+  const primaryLine = approvalLines.find((ln) => {
+    const t = customTitles.length && line.some((c) => c.title === (ln.title || '').trim()) ? (ln.title || '').trim() : titleFor({ name: sheet.schoolName }, ln.title || '')
+    return t === primaryTitle && (ln.image_ref || ln.image_data)
+  })
+  if (primaryLine) {
+    cells[primary] = { ...cells[primary], name: finalSigner || primaryLine.signer || '', imageRef: primaryLine.image_ref || null, imageData: primaryLine.image_data || null }
+  } else if (finalSigner || signImageRef || mainSig?.image_data) {
     cells[primary] = { ...cells[primary], name: finalSigner, imageRef: signImageRef || null, imageData: mainSig?.image_data || null }
   }
   let firstSigned = true
