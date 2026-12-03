@@ -1,22 +1,30 @@
 # 2026-12-03 수정이력
 
-총 5건 · 최신순 · 한국 시간 기준
+총 6건 · 최신순 · 한국 시간 기준
 
 [← 날짜 목차](../README.md)
 
-## 21:11 — [199~206] 위험성평가 유해위험정보·청취조사 개편: 급식·시설 기계·기구/유해화학물질 협회 양식 기본값, 유해위험정보 양식형 두 표(같은 높이·표 안 스크롤), 학교 대장 MSDS 공정별 편집(기계·기구와 나란히·같은 높이), 청취조사 종사자별 조사표(대장 명단·다섯 공종 항상 표시·실시방법 빈칸·점검자 성명·근로자 성명 선택·이전 작성 내용 보기·경험담에 적용)
+## 21:58 — [207~211] 위험성평가 평가표·감소대책 개편: 평가표 격자 표(내용 전체 표시·10행 넘으면 표 안 스크롤), 8점 이상 행 [행동|상태] 선택(기본 행동) → 3-3 불안전한 행동/3-4 불안전한 상태 자동 연결(예전 보고서 포함), 3-3·3-4 5행 넘으면 표 안 스크롤, 날짜 전체 적용(평가표 개선예정일·완료일 / 3-3 조치일자 / 3-4 조치기한·조치완료일), 3-3 조치결과 기본 '교육 실시'·교육 칸 학교 담당 점검자
 
 - 커밋: `(이번 업로드)` · 작성: nabong
+- 바뀐 파일 3개:
+  - (수정) `src/features/risk/AssessmentTable.tsx`
+  - (수정) `src/pages/Risk.tsx`
+  - (추가) `src/styles/assess.css`
+
+## 21:11 — [199~206] 위험성평가 유해위험정보·청취조사 개편: 급식·시설 기계·기구/유해화학물질 협회 양식 기본값, 유해위험정보 양식형 두 표(같은 높이·표 안 스크롤), 학교 대장 MSDS 공정별 편집(기계·기구와 나란히·같은 높이), 청취조사 종사자별 조사표(대장 명단·다섯 공종 항상 표시·실시방법 빈칸·점검자 성명·근로자 성명 선택·이전 작성 내용 보기·경험담에 적용)
+
+- 커밋: `1502d4b` · 작성: nabong
 - 바뀐 파일 9개:
   - (수정) `src/features/risk/DeptHazardInfo.tsx`
   - (수정) `src/features/risk/HearingSurvey.tsx`
   - (수정) `src/features/school/SchoolEquipCard.tsx`
+  - (추가) `src/features/school/SchoolMsdsCard.tsx`
   - (수정) `src/lib/schoolEquip.ts`
   - (수정) `src/pages/SchoolDetail.tsx`
-  - (수정) `src/styles/schoolequip.css`
-  - (추가) `src/features/school/SchoolMsdsCard.tsx`
   - (추가) `src/styles/depthazard.css`
   - (추가) `src/styles/hearing.css`
+  - (수정) `src/styles/schoolequip.css`
 
 ## 20:09 — [198] 학교 탭: admin 계정·관리자 권한(본사 관리자·경영진) 계정은 모든 학교를 담당 학교로 표시(업무 바로가기·5대 업무 현황 포함). 내 작업 카드·홈은 그대로
 
