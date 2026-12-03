@@ -146,6 +146,7 @@ export function SchoolsHub() {
   const [scopeInit, setScopeInit] = useState(false)
   const [myName, setMyName] = useState('')   // 담당 매칭용 이름(학교 manager 는 이름 기준)
   const [meLoaded, setMeLoaded] = useState(false)
+  const [myRole, setMyRole] = useState('') // [198] 관리자 권한(hq_admin·executive)이면 전체 학교가 담당
   const [badges, setBadges] = useState<Record<string, WorkBadges>>({})
   const [nameQ, setNameQ] = useState('') // 학교명 입력값 (조회 전)
   const [regionQ, setRegionQ] = useState('') // 지역명 입력값 (조회 전)
@@ -156,8 +157,8 @@ export function SchoolsHub() {
 
   // 로그인 사용자 이름 — 학교 담당(manager)은 이름 기준이라 담당 매칭에 필요
   useEffect(() => {
-    api<{ name?: string }>('/auth/me')
-      .then((d) => setMyName(d.name || ''))
+    api<{ name?: string; role?: string }>('/auth/me')
+      .then((d) => { setMyName(d.name || ''); setMyRole(d.role || '') })
       .catch(() => {})
       .finally(() => setMeLoaded(true))
   }, [])
@@ -220,11 +221,15 @@ export function SchoolsHub() {
 
   // 담당 학교 여부 — 학교 담당은 manager(이름) 기준, 예전 배정은 assigned_inspector_id(로그인ID) 기준.
   const myLogin = user?.login ?? ''
+  // [198] admin 계정과 관리자 권한(본사 관리자·경영진) 계정은 모든 학교를 담당 학교로 본다
+  //       — 학교 탭에서만(내 작업 카드·홈은 그대로). 소속 열람 범위(affiliationScope)의 슈퍼 규칙과 같다.
+  const isSuperAdmin = myLogin === 'admin' || myRole === 'hq_admin' || myRole === 'executive'
   const isMine = useCallback(
     (s: School) =>
+      isSuperAdmin ||
       (!!myName.trim() && (s.manager ?? '').trim() === myName.trim()) ||
       (!!myLogin && s.assigned_inspector_id === myLogin),
-    [myName, myLogin],
+    [myName, myLogin, isSuperAdmin],
   )
   // 소속 격리 — 'admin'(슈퍼)만 전체, 그 외는 자기 소속 학교만(검색 포함).
   const affScope = useAffiliationScope()
