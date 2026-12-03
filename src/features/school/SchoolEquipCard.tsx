@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { FileSpreadsheet, Pencil, Plus, Trash2 } from 'lucide-react'
 import { InfoTip } from '../../components/InfoTip'
-import { EQUIP_DEFAULTS, EQUIP_PARTS, loadSchoolEquip, saveSchoolEquip, type SchoolEquip } from '../../lib/schoolEquip'
+import { EQUIP_DEFAULTS, EQUIP_PARTS, effectiveEquip, isDefaultPart, loadSchoolEquip, saveSchoolEquip, type SchoolEquip } from '../../lib/schoolEquip'
 import '../../styles/schoolequip.css'
 
 export function SchoolEquipCard({ sid }: { sid: string }) {
@@ -24,10 +24,11 @@ export function SchoolEquipCard({ sid }: { sid: string }) {
     return () => { alive = false }
   }, [sid])
 
-  const view = edit ? draft : equip
+  const view = edit ? draft : effectiveEquip(equip) // [199] 저장 전 공정은 협회 양식 기본값
+  const isDefault = !edit && isDefaultPart(equip, part)
   const rows = view[part] ?? []
   const defaults = EQUIP_DEFAULTS[part] ?? []
-  const missingDefaults = defaults.filter((n) => !rows.some((r) => r.name.trim() === n))
+  const missingDefaults = defaults.filter((d) => !rows.some((r) => r.name.trim() === d.name))
   const setRows = (next: SchoolEquip[string]) => setDraft((d) => ({ ...d, [part]: next }))
 
   async function save() {
@@ -49,7 +50,7 @@ export function SchoolEquipCard({ sid }: { sid: string }) {
         </h2>
         <div className="sp" />
         {!edit ? (
-          <button className="btn btn-ghost sd-xs" disabled={!loaded} onClick={() => { setDraft(JSON.parse(JSON.stringify(equip))); setErr(''); setEdit(true) }}>
+          <button className="btn btn-ghost sd-xs" disabled={!loaded} onClick={() => { setDraft(JSON.parse(JSON.stringify(effectiveEquip(equip)))); setErr(''); setEdit(true) }}>
             <Pencil size={13} /> 편집
           </button>
         ) : (
@@ -66,13 +67,15 @@ export function SchoolEquipCard({ sid }: { sid: string }) {
             const n = (view[k] ?? []).length
             return (
               <button key={k} className={'se-part' + (part === k ? ' on' : '')} onClick={() => setPart(k)}>
-                {label}{n > 0 && <span> · {n}</span>}
+                {label}{n > 0 && <span> · {n}</span>}{!edit && isDefaultPart(equip, k) && <i className="se-deftag">기본값</i>}
               </button>
             )
           })}
         </div>
 
+        {isDefault && <div className="se-def">협회 양식 기본값입니다 — [편집]에서 학교에 맞게 넣고 빼고 수량을 고친 뒤 저장하세요.</div>}
         {!loaded ? <div className="tstate">불러오는 중…</div> : (
+          <div className="se-scroll">{/* [202] 두 칸 높이를 맞추고 넘치면 표 안에서 스크롤 */}
           <table className="se-tbl">
             <thead><tr><th>기계·기구 및 설비명</th><th className="c">수량</th>{edit && <th />}</tr></thead>
             <tbody>
@@ -101,15 +104,16 @@ export function SchoolEquipCard({ sid }: { sid: string }) {
               )}
             </tbody>
           </table>
+          </div>
         )}
 
         {edit && (
           <div className="se-acts">
             <button className="btn btn-ghost sd-xs" onClick={() => setRows([...rows, { name: '', qty: 1 }])}><Plus size={13} /> 행 추가</button>
             {missingDefaults.length > 0 && (
-              <button className="btn btn-ghost sd-xs" onClick={() => setRows([...rows, ...missingDefaults.map((name) => ({ name, qty: 0 }))])}
-                title="협회 유해위험정보 양식의 기본 기계·기구 목록 중 없는 것을 추가합니다(수량 0 — 학교에 맞게 고치세요)">
-                <FileSpreadsheet size={13} /> 기본 목록 불러오기 ({missingDefaults.length})
+              <button className="btn btn-ghost sd-xs" onClick={() => setRows([...rows, ...missingDefaults.map((d) => ({ ...d }))])}
+                title="협회 유해위험정보 양식의 기본 기계·기구 중 지금 목록에 없는 것을 다시 추가합니다">
+                <FileSpreadsheet size={13} /> 기본값 다시 넣기 ({missingDefaults.length})
               </button>
             )}
             <span className="se-hint">수량 0은 '–'(없음)로 표시됩니다.</span>

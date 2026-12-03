@@ -1,0 +1,41 @@
+/* [200] 위험성평가 ① 유해위험정보 — 기계·기구/유해화학물질 두 표 (종이 양식 느낌, 접두사 dh-) */
+.dh-sheet { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 14px; }
+@media (max-width: 1100px) { .dh-sheet { grid-template-columns: 1fr; } }
+.dh-col { border: 1px solid var(--line); border-radius: 14px; background: var(--card); padding: 14px 16px; min-width: 0; }
+.dh-cap { font-size: 13.5px; font-weight: 800; margin-bottom: 10px; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.dh-cap span { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.dh-tbl { width: 100%; border-collapse: collapse; table-layout: fixed; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.dh-tbl th { background: var(--card-2); font-size: 11.5px; font-weight: 800; color: var(--ink-2); padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--line); }
+.dh-tbl th.q, .dh-tbl td.q { width: 78px; text-align: center; border-left: 1px solid var(--line); }
+.dh-tbl th.x, .dh-tbl td.x { width: 30px; text-align: center; }
+.dh-tbl td { border-bottom: 1px solid var(--line-2, var(--line)); padding: 0; height: 31px; }
+.dh-tbl tr:last-child td { border-bottom: 0; }
+.dh-tbl tbody tr:hover td { background: var(--card-2); }
+.dh-tbl tr.none td input:not([type=checkbox]) { color: var(--muted); }
+.dh-cell { display: flex; align-items: center; gap: 4px; padding-right: 6px; }
+.dh-tbl input:not([type=checkbox]) { width: 100%; border: 0; outline: none; background: transparent; font: inherit; font-size: 12.5px; color: var(--ink); padding: 6px 10px; height: 30px; }
+.dh-tbl input:not([type=checkbox]):focus { background: var(--violet-soft); box-shadow: inset 0 0 0 1.5px var(--violet); border-radius: 4px; }
+.dh-tbl td.q input { text-align: center; padding: 6px 4px; -moz-appearance: textfield; }
+.dh-tbl td.q input::-webkit-outer-spin-button, .dh-tbl td.q input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.dh-tbl td.x button { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 4px; opacity: 0; display: inline-flex; }
+.dh-tbl tr:hover td.x button { opacity: 1; }
+.dh-tbl td.x button:hover { color: var(--red-ink); }
+.dh-chk { display: inline-flex; align-items: center; justify-content: center; width: 100%; height: 30px; cursor: pointer; position: relative; }
+.dh-chk input { position: absolute; opacity: 0; inset: 0; cursor: pointer; }
+.dh-chk span { width: 22px; height: 22px; border-radius: 6px; border: 1.5px solid var(--line); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; color: var(--violet); }
+.dh-chk input:checked + span { border-color: var(--violet); background: var(--violet-soft); }
+.dh-badge { flex: none; font-size: 10px; font-weight: 800; border-radius: 999px; padding: 1px 7px; background: var(--amber-soft); color: var(--amber-ink); }
+.dh-badge.new { background: var(--violet-soft); color: var(--violet-d, var(--violet)); }
+.dh-sync { flex: none; border: 1px solid var(--line); background: var(--card); border-radius: 999px; font-size: 10.5px; font-weight: 700; color: var(--ink-2); padding: 1px 8px; cursor: pointer; font-family: inherit; }
+.dh-empty { text-align: center; color: var(--muted); font-size: 12px; padding: 14px !important; }
+.dh-add { margin-top: 8px; border: 1px dashed var(--line); background: none; border-radius: 8px; width: 100%; padding: 6px; font-size: 12px; font-weight: 700; color: var(--ink-2); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px; font-family: inherit; }
+.dh-add:hover { border-color: var(--violet); color: var(--violet); }
+.dh-sug { margin-top: 10px; padding: 8px 10px; background: var(--amber-soft); border-radius: 10px; font-size: 11.5px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.dh-sug b { color: var(--amber-ink); margin-right: 4px; width: 100%; }
+.dh-sug button { border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 2px 9px; font-size: 11.5px; cursor: pointer; font-family: inherit; }
+.dh-sug button.all { background: var(--violet); border-color: var(--violet); color: #fff; font-weight: 700; }
+.dh-note { margin-top: 8px; font-size: 11px; color: var(--muted); }
+/* [203] 기계·기구 | 유해화학물질 같은 높이(약 12행) — 넘치면 표 안에서 스크롤, 머리글 고정 */
+.dh-scroll { max-height: 408px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; }
+.dh-scroll .dh-tbl { border: 0; border-radius: 0; overflow: visible; }
+.dh-scroll .dh-tbl th { position: sticky; top: 0; z-index: 1; }

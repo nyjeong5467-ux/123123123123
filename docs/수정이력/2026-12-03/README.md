@@ -1,12 +1,26 @@
 # 2026-12-03 수정이력
 
-총 4건 · 최신순 · 한국 시간 기준
+총 5건 · 최신순 · 한국 시간 기준
 
 [← 날짜 목차](../README.md)
 
-## 20:09 — [198] 학교 탭: admin 계정·관리자 권한(본사 관리자·경영진) 계정은 모든 학교를 담당 학교로 표시(업무 바로가기·5대 업무 현황 포함). 내 작업 카드·홈은 그대로
+## 21:11 — [199~206] 위험성평가 유해위험정보·청취조사 개편: 급식·시설 기계·기구/유해화학물질 협회 양식 기본값, 유해위험정보 양식형 두 표(같은 높이·표 안 스크롤), 학교 대장 MSDS 공정별 편집(기계·기구와 나란히·같은 높이), 청취조사 종사자별 조사표(대장 명단·다섯 공종 항상 표시·실시방법 빈칸·점검자 성명·근로자 성명 선택·이전 작성 내용 보기·경험담에 적용)
 
 - 커밋: `(이번 업로드)` · 작성: nabong
+- 바뀐 파일 9개:
+  - (수정) `src/features/risk/DeptHazardInfo.tsx`
+  - (수정) `src/features/risk/HearingSurvey.tsx`
+  - (수정) `src/features/school/SchoolEquipCard.tsx`
+  - (수정) `src/lib/schoolEquip.ts`
+  - (수정) `src/pages/SchoolDetail.tsx`
+  - (수정) `src/styles/schoolequip.css`
+  - (추가) `src/features/school/SchoolMsdsCard.tsx`
+  - (추가) `src/styles/depthazard.css`
+  - (추가) `src/styles/hearing.css`
+
+## 20:09 — [198] 학교 탭: admin 계정·관리자 권한(본사 관리자·경영진) 계정은 모든 학교를 담당 학교로 표시(업무 바로가기·5대 업무 현황 포함). 내 작업 카드·홈은 그대로
+
+- 커밋: `74d22d5` · 작성: nabong
 - 바뀐 파일 1개:
   - (수정) `src/pages/SchoolsHub.tsx`
 
