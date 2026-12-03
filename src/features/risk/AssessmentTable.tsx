@@ -3,8 +3,9 @@
 // 위험성 = 가능성(빈도) × 중대성(강도) 자동 계산. 8점 이상 행은 강조되고 감소대책(3-3/3-4) 작성 대상.
 // 사진(개선 전·후)은 프로젝트 관례(0709 회의)에 따라 파일명 메타만 저장.
 // 저장은 부모 조사표 문서(PUT /risk/survey)에 assess/reduce_behavior/reduce_state로 실림 — 백엔드 계약 변경 없음.
-import { type CSSProperties, useMemo } from 'react'
-import { Camera, Plus, Trash2, TriangleAlert } from 'lucide-react'
+import { type CSSProperties, useEffect, useMemo } from 'react'
+import { Camera, FileSpreadsheet, Plus, Trash2, TriangleAlert } from 'lucide-react'
+import { ASSESS_TEMPLATE } from './assessTemplate'
 import type { DeptInfoDoc } from './DeptHazardInfo'
 import type { HearingDoc } from './HearingSurvey'
 
@@ -60,6 +61,11 @@ function rid(): string {
 }
 export function emptyAssessRow(): AssessRow {
   return { id: rid(), task: '', factor_class: FACTOR_CLASSES[0], legal_basis: '산업안전보건기준에 관한 규칙 제조', situation: '', measure_current: '', likelihood: 2, severity: 3, reduction: '', after_risk: '', plan_date: '', done_date: '', owner: '' }
+}
+
+/** [195] 협회 양식 기본 항목 → 평가표 행(새 id). 개선예정일·완료일·담당자는 비워 둔다 */
+export function templateRows(part: string): AssessRow[] {
+  return (ASSESS_TEMPLATE[part] ?? []).map((t) => ({ ...emptyAssessRow(), ...t, plan_date: '', done_date: '', owner: '' }))
 }
 
 // 위험성 크기 → 라벨·색 (실물 양식: ≤6 낮음 · 8 보통 · 9~12 약간 높음 · 그 이상 높음)
@@ -128,6 +134,22 @@ export function AssessmentTable(p: {
   function setRows(next: AssessRow[]) {
     p.onChange({ assess: { ...(p.assess ?? {}), [part]: next } })
   }
+  // [195] 평가표가 저장된 적 없는 공정은 협회 양식 기본 항목으로 채워 둔다(5개 공정 한 번에) — 저장 전까지는 화면에만 있다
+  useEffect(() => {
+    const missing = ASSESS_PARTS.map(([k]) => k).filter((k) => p.assess?.[k] === undefined && (ASSESS_TEMPLATE[k]?.length ?? 0) > 0)
+    if (!missing.length) return
+    const next: AssessDoc = { ...(p.assess ?? {}) }
+    for (const k of missing) next[k] = templateRows(k)
+    p.onChange({ assess: next })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [p.assess])
+  // 이미 작성한 평가표에 기본 항목 중 빠진 것(위험발생 상황 문구 기준)만 뒤에 붙인다
+  const tplMissing = templateRows(part).filter((t) => !rows.some((r) => r.situation.trim() === t.situation.trim()))
+  function addTemplate() {
+    if (!tplMissing.length) return
+    if (!window.confirm(`협회 기본 평가표에서 빠진 ${tplMissing.length}개 항목을 표 아래에 추가할까요?\n이미 작성한 행은 그대로 둡니다.`)) return
+    setRows([...rows, ...tplMissing])
+  }
   function patchRow(id: string, next: Partial<AssessRow>) {
     setRows(rows.map((r) => (r.id === id ? { ...r, ...next } : r)))
   }
@@ -192,7 +214,7 @@ export function AssessmentTable(p: {
       <div style={SEC}>
         <div style={SEC_H}>
           [정기평가] 위험성평가표
-          <span style={HINT}>점검자가 직접 작성 — 행 추가로 세부작업별 입력</span>
+          <span style={HINT}>협회 기본 평가표가 채워져 있습니다 — 학교 상황에 맞게 수정·삭제하고, 행 추가로 세부작업을 더 넣으세요</span>
           {highRows.length > 0 && (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11.5, fontWeight: 800, color: 'var(--amber-ink)', background: 'var(--amber-soft)', borderRadius: 999, padding: '3px 10px' }}>
               <TriangleAlert size={12} /> 위험성 8점 이상 {highRows.length}건 → 아래 감소대책(3-3·3-4) 작성 필요
@@ -265,9 +287,16 @@ export function AssessmentTable(p: {
             </tbody>
           </table>
         </div>
-        <button className="btn" style={{ marginTop: 10, fontSize: 12 }} onClick={() => setRows([...rows, emptyAssessRow()])}>
-          <Plus size={13} /> 행 추가
-        </button>
+        <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+          <button className="btn" style={{ fontSize: 12 }} onClick={() => setRows([...rows, emptyAssessRow()])}>
+            <Plus size={13} /> 행 추가
+          </button>
+          {tplMissing.length > 0 && (
+            <button className="btn btn-ghost" style={{ fontSize: 12 }} onClick={addTemplate} title="협회 양식 엑셀의 기본 평가 항목 중 이 표에 없는 것을 추가합니다">
+              <FileSpreadsheet size={13} /> 기본 평가표 항목 불러오기 ({tplMissing.length})
+            </button>
+          )}
+        </div>
       </div>
 
       {/* ── 3-3 위험성 감소대책 (불안전한 행동) ── */}
