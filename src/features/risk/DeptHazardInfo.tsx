@@ -5,6 +5,7 @@
 import { type CSSProperties, useEffect, useMemo, useState } from 'react'
 import { BadgeCheck, Plus, Trash2 } from 'lucide-react'
 import { api } from '../../lib/api'
+import { loadSchoolEquip, type SchoolEquip } from '../../lib/schoolEquip'
 
 /* ===================== 데이터 모델 (sections.dept_info) ===================== */
 export type DeptEquip = { name: string; qty: number }
@@ -119,26 +120,46 @@ export function DeptHazardInfo(p: {
   const { sid, value, prev } = p
   const [part, setPart] = useState(DEPT_PARTS[0][0])
 
-  // 올해 문서가 없으면 작년 문서를 깊은 복사로 프리필 (없으면 빈 양식)
-  useEffect(() => {
-    if (value) return
-    const init: DeptInfoDoc = prev ? deepCopyDoc(prev) : {}
-    DEPT_PARTS.forEach(([k]) => { if (!init[k]) init[k] = emptyDeptInfo() })
-    Object.values(init).forEach((d) => { d.etc.reviewed = false }) // 검토 여부는 올해 새로 체크
-    p.onChange(init)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value, prev])
-
-  // 대장 연동 — 부서별 근로자수 · MSDS 물질 제안 · 산재 자동 집계
-  const [ledger, setLedger] = useState<Ledger | null>(null)
+  // 대장 연동 — 부서별 근로자수 · MSDS 물질 · 산재 자동 집계 (undefined = 불러오는 중)
+  const [ledgerRaw, setLedger] = useState<Ledger | null | undefined>(undefined)
+  const ledger = ledgerRaw ?? null
+  // [197] 학교 대장 기계·기구 및 설비 (undefined = 불러오는 중)
+  const [equipRaw, setEquip] = useState<SchoolEquip | undefined>(undefined)
+  const equip = equipRaw ?? {}
   useEffect(() => {
     if (!sid) return
     let alive = true
+    setLedger(undefined); setEquip(undefined)
     api<Ledger>(`/schools/${sid}/ledger`)
       .then((d) => { if (alive) setLedger(d) })
       .catch(() => { if (alive) setLedger(null) })
+    loadSchoolEquip(sid)
+      .then((d) => { if (alive) setEquip(d) })
+      .catch(() => { if (alive) setEquip({}) })
     return () => { alive = false }
   }, [sid])
+
+  // 올해 문서가 없으면 작년 문서를 깊은 복사로 프리필.
+  // [197] 작년 작성분이 없는 부서는 학교 대장(기계·기구 및 설비 · 그 공정 MSDS)으로 채운다 — 대장을 다 불러온 뒤 한 번
+  useEffect(() => {
+    if (value || ledgerRaw === undefined || equipRaw === undefined) return
+    const init: DeptInfoDoc = prev ? deepCopyDoc(prev) : {}
+    DEPT_PARTS.forEach(([k]) => {
+      if (init[k]) return
+      const d = emptyDeptInfo()
+      d.equips = (equip[k] ?? []).map((r) => ({ name: r.name, qty: r.qty }))
+      const names: string[] = []
+      for (const m of ledger?.msds ?? []) {
+        if (areaToPart(m.area) !== k) continue
+        for (const sb of m.substances) if (sb && !names.includes(sb)) names.push(sb)
+      }
+      d.chems = names.map((name) => ({ name, handled: true }))
+      init[k] = d
+    })
+    Object.values(init).forEach((d) => { d.etc.reviewed = false }) // 검토 여부는 올해 새로 체크
+    p.onChange(init)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value, prev, ledgerRaw, equipRaw])
 
   const doc = value ?? {}
   const cur = doc[part] ?? emptyDeptInfo()
@@ -161,6 +182,13 @@ export function DeptHazardInfo(p: {
     }
     return out
   }, [ledger, cur.chems, part])
+
+  // [197] 대장 기계·기구 중 목록에 없는 것 → 추가 제안, 수량이 다른 것 → 행 옆에 '대장 N' 버튼
+  const equipSuggest = useMemo(() => {
+    const have = new Set(cur.equips.map((e) => e.name.trim()))
+    return (equip[part] ?? []).filter((r) => !have.has(r.name.trim()))
+  }, [equip, cur.equips, part])
+  const ledgerQty = (name: string) => (equip[part] ?? []).find((r) => r.name.trim() === name.trim())?.qty
 
   // 대장 산재기록(최근 3년) 부서별 자동 집계
   const autoAcc = useMemo(() => {
@@ -220,7 +248,7 @@ export function DeptHazardInfo(p: {
 
       {/* ── 기계·기구 및 설비 ── */}
       <div style={SEC}>
-        <div style={SEC_H}>기계·기구 및 설비 <span style={HINT}>명칭·수량</span></div>
+        <div style={SEC_H}>기계·기구 및 설비 <span style={HINT}>명칭·수량 — 학교 대장의 [기계·기구 및 설비]에서 불러옵니다</span></div>
         {cur.equips.length === 0 && <div style={HINT}>등록된 기계·기구가 없습니다 (없으면 그대로 두세요)</div>}
         {cur.equips.map((row, i) => {
           const b = equipBadge(row, curPrev?.equips)
@@ -236,6 +264,13 @@ export function DeptHazardInfo(p: {
               />
               {b === 'changed' && <span style={BADGE}>변경</span>}
               {b === 'new' && <span style={BADGE_NEW}>신규</span>}
+              {(() => {
+                const lq = ledgerQty(row.name)
+                return lq !== undefined && lq !== row.qty ? (
+                  <button className="btn" style={{ padding: '2px 9px', fontSize: 11.5 }} title="학교 대장의 수량으로 맞춥니다"
+                    onClick={() => patch({ equips: cur.equips.map((r, j) => (j === i ? { ...r, qty: lq } : r)) })}>대장 {lq}</button>
+                ) : null
+              })()}
               <button className="btn" style={{ padding: '4px 8px' }} title="행 삭제"
                 onClick={() => patch({ equips: cur.equips.filter((_, j) => j !== i) })}>
                 <Trash2 size={13} />
@@ -246,12 +281,27 @@ export function DeptHazardInfo(p: {
         <button className="btn" style={{ marginTop: 8, fontSize: 12 }} onClick={() => patch({ equips: [...cur.equips, { name: '', qty: 1 }] })}>
           <Plus size={13} /> 행 추가
         </button>
+        {equipSuggest.length > 0 && (
+          <div style={{ marginTop: 10, padding: '8px 10px', background: 'var(--amber-soft)', borderRadius: 10, fontSize: 12 }}>
+            <b style={{ color: 'var(--amber-ink)' }}>학교 대장 {partLabel} 기계·기구에 있으나 목록에 없는 것:</b>{' '}
+            {equipSuggest.map((r) => (
+              <button key={r.name} className="btn" style={{ margin: '2px 3px', padding: '2px 9px', fontSize: 11.5 }}
+                onClick={() => patch({ equips: [...cur.equips, { name: r.name, qty: r.qty }] })}>
+                + {r.name} <span style={{ color: 'var(--muted)', fontWeight: 600 }}>({r.qty})</span>
+              </button>
+            ))}
+            <button className="btn btn-primary" style={{ margin: '2px 3px', padding: '2px 10px', fontSize: 11.5 }}
+              onClick={() => patch({ equips: [...cur.equips, ...equipSuggest.map((r) => ({ name: r.name, qty: r.qty }))] })}>
+              모두 추가
+            </button>
+          </div>
+        )}
       </div>
 
       {/* ── 유해화학물질 (MSDS) ── */}
       <div style={SEC}>
         <div style={SEC_H}>
-          유해화학물질 <span style={HINT}>화학물질명 · 취급여부 — 「산업안전보건법」 제110·114조 MSDS 작성·게시 대상</span>
+          유해화학물질 <span style={HINT}>화학물질명 · 취급여부 — 학교 대장 MSDS에서 불러옵니다 · 「산업안전보건법」 제110·114조 MSDS 작성·게시 대상</span>
         </div>
         {cur.chems.length === 0 && <div style={HINT}>등록된 화학물질이 없습니다 (없으면 그대로 두세요)</div>}
         {cur.chems.map((row, i) => {
@@ -289,6 +339,10 @@ export function DeptHazardInfo(p: {
                 + {s.name} <span style={{ color: 'var(--muted)', fontWeight: 600 }}>({s.area})</span>
               </button>
             ))}
+            <button className="btn btn-primary" style={{ margin: '2px 3px', padding: '2px 10px', fontSize: 11.5 }}
+              onClick={() => patch({ chems: [...cur.chems, ...msdsSuggest.map((x) => ({ name: x.name, handled: true }))] })}>
+              모두 추가
+            </button>
             <div style={{ marginTop: 4, ...HINT }}>
               「산업안전보건법」 제114조에 따라 취급 화학물질은 MSDS를 게시·비치해야 합니다 — 실제 취급 시 목록에 추가하세요.
             </div>

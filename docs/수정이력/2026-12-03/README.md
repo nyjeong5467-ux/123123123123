@@ -1,12 +1,23 @@
 # 2026-12-03 수정이력
 
-총 2건 · 최신순 · 한국 시간 기준
+총 3건 · 최신순 · 한국 시간 기준
 
 [← 날짜 목차](../README.md)
 
-## 09:12 — [196] 안전점검 종사자 안전·보건 점검표 작성 화면: 비고(보완계획) → 비고, 비고 입력칸 안의 보완계획 문구 삭제(보기·PDF 실물 양식 표기는 그대로)
+## 19:13 — [197] 학교 대장 기계·기구 및 설비 칸 신설(공정별 명칭·수량, 칸별 편집, 협회 양식 기본 목록: 급식 23·시설 12종) + MSDS 등록 시 공정 선택 + 위험성평가 유해위험정보 자동 연동(새 보고서는 대장 기계·기구·공정 MSDS로 채움, 작성분은 대장에만 있는 항목 추가 제안·수량 맞춤, 대장→유해위험정보 한 방향)
 
 - 커밋: `(이번 업로드)` · 작성: nabong
+- 바뀐 파일 6개:
+  - (수정) `src/components/MsdsFormModal.tsx`
+  - (수정) `src/features/risk/DeptHazardInfo.tsx`
+  - (수정) `src/pages/SchoolDetail.tsx`
+  - (추가) `src/features/school/SchoolEquipCard.tsx`
+  - (추가) `src/lib/schoolEquip.ts`
+  - (추가) `src/styles/schoolequip.css`
+
+## 09:12 — [196] 안전점검 종사자 안전·보건 점검표 작성 화면: 비고(보완계획) → 비고, 비고 입력칸 안의 보완계획 문구 삭제(보기·PDF 실물 양식 표기는 그대로)
+
+- 커밋: `22f81e7` · 작성: nabong
 - 바뀐 파일 1개:
   - (수정) `src/pages/InspectionForm.tsx`
 

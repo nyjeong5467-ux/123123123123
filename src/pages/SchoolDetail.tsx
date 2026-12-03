@@ -10,6 +10,7 @@ import { AccidentFormModal } from '../components/AccidentFormModal'
 import { HistoryFormModal } from '../components/HistoryFormModal'
 import { StaffRosterModal } from '../components/StaffRosterModal'
 import '../styles/schoolhub.css'
+import { SchoolEquipCard } from '../features/school/SchoolEquipCard' // [197] 기계·기구 및 설비
 
 const PART_LABEL: Record<string, string> = {
   catering: '급식', facility: '시설', cleaning: '미화', commute: '통학', night_duty: '당직',
@@ -123,6 +124,7 @@ const SD_SECTIONS: { id: string; label: string }[] = [
   { id: 'sd-memos', label: '현장 메모' },
   { id: 'sd-workers', label: '종사자' },
   { id: 'sd-approval', label: '확인자' }, // [123] 결재선 → 확인자 용어 통일
+  { id: 'sd-equip', label: '기계·기구' }, // [197]
   { id: 'sd-history', label: '점검자 이력' },
   { id: 'sd-works', label: '업무 이력' },
 ]
@@ -1025,9 +1027,12 @@ export function SchoolDetail() {
         </div>
       </div>
 
+      {/* [197] 기계·기구 및 설비 — 위험성평가 유해위험정보로 연동 */}
+      {id && <SchoolEquipCard sid={id} />}
+
       <div className="grid2">
         <div className="ledger">
-          <div className="lh"><h2>MSDS</h2><div className="sp" /><button className="btn btn-ghost sd-xs" onClick={() => setMsdsModal(true)}><Plus size={13} /> 추가</button></div>
+          <div className="lh"><h2>MSDS<InfoTip>공정(급식·시설·미화·통학·당직)별 취급 화학물질입니다. 위험성평가 [유해위험정보]의 유해화학물질에 자동으로 불러옵니다.</InfoTip></h2><div className="sp" /><button className="btn btn-ghost sd-xs" onClick={() => setMsdsModal(true)}><Plus size={13} /> 추가</button></div>
           <div className="card-body">
             {data.msds.length
               ? data.msds.map((m) => <div className="kv" key={m.id}><b>{m.area}</b><span>{m.substances.join(', ') || '—'}</span></div>)
