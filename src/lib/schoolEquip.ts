@@ -1,5 +1,6 @@
 // [197] 학교 대장 '기계·기구 및 설비' — 공정(급식·시설·미화·통학·당직)별 명칭·수량.
-//  · 저장: org 문서 school-equipment = { [학교 id]: { [공정]: [{ name, qty }] } } (백엔드 계약 변경 없음)
+//  · 저장: org 문서 school-equipment = { [학교 id]: { [공정]: [{ name, qty }] } } — 읽기는 GET /ops/docs/{key},
+//    쓰기는 학교 하나만 PUT /ops/docs/{key}/items/{학교 id} (12-04: 동시 저장 보존·담당 점검자 저장 허용)
 //  · 위험성평가 ① 유해위험정보의 기계·기구가 이 값을 원본으로 불러온다(대장 → 유해위험정보 한 방향).
 //  · 기본값: 협회 유해위험정보 양식(급식·시설관리)의 기계·기구·유해화학물질. 미화·통학·당직은 양식이 없어 빈칸으로 시작.
 import { api } from './api'
@@ -56,17 +57,16 @@ export async function loadSchoolEquip(sid: string): Promise<SchoolEquip> {
   return (r?.doc?.[sid] ?? {}) as SchoolEquip
 }
 
-/** 저장 직전 최신본을 다시 읽어 이 학교 것만 바꿔 쓴다(다른 학교 동시 편집 보존) */
+/** 이 학교 값만 서버에 보낸다 — 서버가 행 잠금 후 이 학교 항목만 바꿔 다른 학교 동시 저장을 보존(12-04).
+ *  (종전엔 문서 전체를 읽어 통째로 다시 써서 동시에 저장하면 앞 저장이 사라졌고, 점검자는 저장이 막혔다) */
 export async function saveSchoolEquip(sid: string, value: SchoolEquip): Promise<void> {
-  const r = await api<{ doc: EquipDoc | null }>(`/ops/docs/${EQUIP_KEY}`).catch(() => ({ doc: {} as EquipDoc }))
   const clean: SchoolEquip = {}
   for (const [k] of EQUIP_PARTS) {
     // 화면에서 다룬 공정은 비어 있어도 저장한다([] = 일부러 비움 → 기본값으로 되돌아가지 않음)
     if (value[k] === undefined) continue
     clean[k] = value[k].map((x) => ({ name: x.name.trim(), qty: Math.max(0, Number(x.qty) || 0) })).filter((x) => x.name)
   }
-  const next = { ...(r?.doc ?? {}), [sid]: clean }
-  await api(`/ops/docs/${EQUIP_KEY}`, { method: 'PUT', body: JSON.stringify({ doc: next }) })
+  await api(`/ops/docs/${EQUIP_KEY}/items/${encodeURIComponent(sid)}`, { method: 'PUT', body: JSON.stringify({ value: clean }) })
 }
 
 /** MSDS 구역 이름 → 공정 키(유해위험정보와 같은 규칙). 못 정하면 null */
@@ -80,7 +80,7 @@ export function msdsPartOf(area: string): string | null {
 }
 
 /* ===== [201] 학교 대장 MSDS(유해화학물질) — 공정별 물질명·취급여부, 대장에서 넣고 빼고 고친다 =====
- *  · 저장: org 문서 school-msds = { [학교 id]: { [공정]: [{ name, handled }] } } (백엔드 계약 변경 없음)
+ *  · 저장: org 문서 school-msds = { [학교 id]: { [공정]: [{ name, handled }] } } (쓰기는 학교 하나만 — saveSchoolChem)
  *  · 저장된 적 없는 공정의 값: ① 예전 방식으로 등록된 대장 MSDS(구역→공정) ② 없으면 협회 양식 기본값
  *  · 위험성평가 유해위험정보의 유해화학물질이 이 값을 불러간다(대장 → 유해위험정보 한 방향) */
 export type SchoolChem = Record<string, ChemRow[]>
@@ -92,14 +92,14 @@ export async function loadSchoolChem(sid: string): Promise<SchoolChem> {
   const r = await api<{ doc: ChemDoc | null }>(`/ops/docs/${CHEM_KEY}`)
   return (r?.doc?.[sid] ?? {}) as SchoolChem
 }
+/** 이 학교 값만 서버에 보낸다(saveSchoolEquip 과 같은 학교 단위 저장) */
 export async function saveSchoolChem(sid: string, value: SchoolChem): Promise<void> {
-  const r = await api<{ doc: ChemDoc | null }>(`/ops/docs/${CHEM_KEY}`).catch(() => ({ doc: {} as ChemDoc }))
   const clean: SchoolChem = {}
   for (const [k] of EQUIP_PARTS) {
     if (value[k] === undefined) continue
     clean[k] = value[k].map((x) => ({ name: x.name.trim(), handled: !!x.handled })).filter((x) => x.name)
   }
-  await api(`/ops/docs/${CHEM_KEY}`, { method: 'PUT', body: JSON.stringify({ doc: { ...(r?.doc ?? {}), [sid]: clean } }) })
+  await api(`/ops/docs/${CHEM_KEY}/items/${encodeURIComponent(sid)}`, { method: 'PUT', body: JSON.stringify({ value: clean }) })
 }
 /** 예전 방식 대장 MSDS 중 이 공정에 해당하는 물질명 */
 export function legacyNames(legacy: LegacyMsds[] | undefined, part: string): string[] {
