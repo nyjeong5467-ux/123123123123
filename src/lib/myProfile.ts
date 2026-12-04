@@ -23,6 +23,24 @@ export function splitDept(raw: string): { position: string; department: string }
   const rest = parts.filter((x) => !RANK.test(x))
   return { position: pos.join(' '), department: rest.join(' ') }
 }
+// 2026-12-03 직책 이분화 — 플랫폼 출력물(점검표 보기·PDF)은 계정의 실제 직책, 교육청 업로드는 봇이 '대표'로 맞춘다.
+// 서버가 예전에 앱 제출분 기본정보에 자동으로 채운 '대표'는 실제 직책이 아니므로 작성자 계정 직책으로 대신 보여 준다.
+export const LEGACY_AUTO_ROLE = '대표'
+/** 출력용 직책 — 저장값이 있으면 그대로, 옛 자동값 '대표'·빈값이면 작성자 계정 직책(없으면 저장값) */
+export function displayRole(stored: string | undefined, writerPosition: string | undefined): string {
+  const s = (stored || '').trim()
+  if (s && s !== LEGACY_AUTO_ROLE) return s
+  return (writerPosition || '').trim() || s
+}
+/** 작성자 이름(또는 아이디)으로 직원 프로필 찾기 — 같은 이름이 둘 이상이면 판단하지 않음(undefined) */
+export function findStaff(list: StaffProfile[], who: string): StaffProfile | undefined {
+  const w = (who || '').trim()
+  if (!w) return undefined
+  const byLogin = list.find((x) => x.login === w)
+  if (byLogin) return byLogin
+  const byName = list.filter((x) => x.name === w)
+  return byName.length === 1 ? byName[0] : undefined
+}
 /** 계정 목록·직원 등록정보 — 이름이나 아이디로 그 사람의 소속·부서·직책 찾기(작성자 이름을 바꿀 때 사용) */
 export type StaffProfile = { login: string; name: string; affiliation: string; department: string; position: string }
 

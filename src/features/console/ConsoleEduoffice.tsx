@@ -7,6 +7,7 @@ import { api } from '../../lib/api'
 import { AFFILIATIONS, isAffiliation } from '../../lib/affiliations'
 import { InfoTip } from '../../components/InfoTip'
 import ConsoleNotify from './ConsoleNotify'
+import UnuploadedPanel from './UnuploadedPanel'
 
 type InspJob = {
   job_id: string
@@ -433,6 +434,9 @@ export default function ConsoleEduoffice() {
           </div>
         </div>
       )}
+
+      {/* 교육청에 못 올라간 점검 — 직접 처리(비상 경로, 2026-12-03) */}
+      <UnuploadedPanel />
 
       {/* 안전점검 자동 전송 대기 */}
       <div className="ledger" style={{ marginBottom: 20 }}>

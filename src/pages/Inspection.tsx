@@ -495,6 +495,26 @@ export function Inspection() {
     }
   }
 
+  // 2026-12-03 미전송·실패 건 교육청 업로드 — 점검자도 웹에서 직접(체크리스트 25번). 서버 request-eduoffice 의
+  // 권한·배정 학교 검사(ensure_field_scope)는 그대로이고, 사립학교는 대상 아님(기존 규칙).
+  async function uploadEduoffice(id: string, schoolId: string) {
+    if (!id || resendBusy) return
+    if (schools.find((x) => x.id === schoolId)?.is_private) { window.alert('사립학교입니다. 교육청 업로드를 할 수 없습니다.'); return } // [163]
+    setResendBusy(true)
+    try {
+      await api<{ eduoffice: string }>(`/inspections/${id}/request-eduoffice`, { method: 'POST' })
+      setDelMsg('교육청 업로드 대기 등록 — 봇이 순서대로 올립니다')
+      setTimeout(() => setDelMsg(''), 4000)
+      setDetail(null)
+      if (schoolId) refetchSchool(schoolId)
+    } catch (e) {
+      setDelMsg(e instanceof Error ? `교육청 업로드 등록 실패: ${e.message}` : '교육청 업로드 등록 실패')
+      setTimeout(() => setDelMsg(''), 4000)
+    } finally {
+      setResendBusy(false)
+    }
+  }
+
   async function create() {
     if (!sel || busy) return
     setBusy(true)
@@ -1033,6 +1053,17 @@ export function Inspection() {
                   {resendBusy ? '등록 중…' : '교육청 재전송(수정)'}
                 </button>
               )}
+              {detail.status === 'submitted' && !sel?.is_private
+                && (detail.eduoffice_submit_status === 'failed' || detail.eduoffice_submit_status === 'not_required') && (
+                <button
+                  className="btn btn-ghost"
+                  disabled={resendBusy}
+                  title="이 점검표를 전남교육청에 올리도록 대기열에 등록합니다"
+                  onClick={() => void uploadEduoffice(detail.id, sel?.id ?? '')}
+                >
+                  {resendBusy ? '등록 중…' : detail.eduoffice_submit_status === 'failed' ? '교육청 업로드(다시 시도)' : '교육청 업로드'}
+                </button>
+              )}
               {detail.status === 'submitted' && (
                 <button
                   className="btn"
@@ -1078,7 +1109,7 @@ export function Inspection() {
               </div>
             </>
           )}
-          <div className="kv"><b>교육청 전송</b><span>{EDUOFFICE[detail.eduoffice_submit_status]?.label || detail.eduoffice_submit_status}</span></div>
+          <div className="kv"><b>교육청 전송</b><span>{detail.eduoffice_submit_status === 'not_required' && detail.status === 'submitted' && !sel?.is_private ? '미전송(저장만 함)' : EDUOFFICE[detail.eduoffice_submit_status]?.label || detail.eduoffice_submit_status}</span></div>
           {/* 사진대지 — 썸네일(w=320) 격자, 10장 넘으면 접힘, 클릭 시 원본 라이트박스 [사진 분리] */}
           {(detailPhotos.length > 0 || detailPhotosLoading) && (
             <>

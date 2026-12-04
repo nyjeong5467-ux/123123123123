@@ -16,7 +16,7 @@ import { resolveExtra, slotHasAny, slotHasImage, type InspExtra, type PhotoSlot 
 import { PhotoLightbox, SlotImage, THUMB_W } from '../components/InspectionPhotos' // [사진 분리] 수신 사진(path) 썸네일·원본
 import '../styles/inspectform.css'
 import { type ApprovalStep, defaultApproval, fetchApproval, primaryIdx, titleFor } from '../lib/approval' // [118] [123]
-import { useMyProfile, useStaffProfiles } from '../lib/myProfile'
+import { LEGACY_AUTO_ROLE, useMyProfile, useStaffProfiles } from '../lib/myProfile'
 
 // 기존 사용처 호환 재수출 — InspExtra 본체는 lib/inspExtra.ts로 이동(공용 매칭 로직과 함께).
 export type { InspExtra } from '../lib/inspExtra'
@@ -199,6 +199,14 @@ export function InspectionForm() {
     setAutoInfo({ org: p.affiliation, dept: p.department, role: p.position })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [writer, staffProfiles])
+  // 2026-12-03 직책 이분화 — 앱 제출분에 서버가 예전에 채워 둔 '대표'(교육청 표기)는 작성자 계정의
+  // 실제 직책으로 바꿔 보여 준다(교육청 업로드는 봇이 따로 '대표'로 맞춤). 계정 직책이 없으면 그대로.
+  useEffect(() => {
+    if (role !== LEGACY_AUTO_ROLE) return
+    const w = writer.trim()
+    const p = w ? staffProfiles.find((x) => x.name === w || x.login === w) : undefined
+    if (p?.position && p.position !== role) setRole(p.position)
+  }, [role, writer, staffProfiles])
   const [place, setPlace] = useState('')
   const [accType, setAccType] = useState(ACC_TYPES[0])
   const [inspectDate, setInspectDate] = useState(today)
@@ -235,6 +243,8 @@ export function InspectionForm() {
   // 수정 모드에서 이전에 교육청 전송완료(success)였던 점검 ID들 — 저장 시 재서명·재제출을
   // 건너뛰어 전송상태를 보존하고, 저장 후 확인창으로 재전송(request-eduoffice) 여부를 묻는다.
   const [eduSuccessIds, setEduSuccessIds] = useState<string[]>([])
+  // 2026-12-03 전송완료 건 수정 시 '교육청에도 반영'(기본 켬) — 저장 직후 재전송(기존 건 수정) 대기 등록
+  const [eduReflect, setEduReflect] = useState(true)
   const [draftNote, setDraftNote] = useState('')
   const [submitErr, setSubmitErr] = useState('')
   const [statuses, setStatuses] = useState<Record<string, PartStatus>>({})
@@ -730,23 +740,32 @@ export function InspectionForm() {
 
   // [163] 사립학교 — 전남교육청 업로드 대상 아님. 업로드 버튼을 누르면 안내 후 점검표만 저장(제출·교육청 전송 대기 없음)
   const isPrivateSchool = !!ledger?.school.is_private
+  // 2026-12-03 저장과 교육청 업로드 분리 — viaUpload=false([저장]): 점검표만 저장하고 교육청 상태는 건드리지
+  // 않는다(서버 submit keep_status). 실패해도 우측 하단 [전남교육청 업로드] 버튼은 빨간 '다시 시도'로 바뀌지 않는다.
+  // viaUpload=true([전남교육청 업로드]): 저장 + 교육청 전송 대기 등록(미전송·실패 건도 request-eduoffice).
+  // 예외: 전송완료 건 수정은 '교육청에도 반영'(기본 켬)이면 [저장]만 눌러도 재전송(기존 건 수정)을 등록한다.
   async function submitAll(viaUpload = false) {
     if (!ledger || busy) return
     if (isPrivateSchool && viaUpload && !window.confirm('사립학교입니다. 교육청 업로드를 할 수 없습니다.\n\n[확인]을 누르면 점검표를 제출만 합니다(교육청 업로드 제외).')) return
+    const upload = viaUpload && !isPrivateSchool
+    const setProgIf: typeof setProg = viaUpload ? setProg : () => {} // 업로드 버튼 게이지는 업로드할 때만
     if (!activeDefs.length) {
       setSubmitErr('점검대상 파트가 없습니다. 점검대상을 선택하세요.')
-      setProg({ done: 0, total: 0, label: '', phase: 'err', msg: '점검대상 파트가 없습니다 — 점검대상을 먼저 선택하세요' })
+      setProgIf({ done: 0, total: 0, label: '', phase: 'err', msg: '점검대상 파트가 없습니다 — 점검대상을 먼저 선택하세요' })
       return
     }
     if (!signerName.trim() || !signed) {
       setSubmitErr('확인자(담당자) 성명을 입력하고 서명해 주세요.')
-      setProg({ done: 0, total: 0, label: '', phase: 'err', msg: '확인자(담당자) 성명 입력 + 서명 후 업로드하세요' })
+      setProgIf({ done: 0, total: 0, label: '', phase: 'err', msg: '확인자(담당자) 성명 입력 + 서명 후 업로드하세요' })
       return
     }
     setBusy(true)
     setSubmitErr('')
     setDraftNote('')
-    setProg({ done: 0, total: activeDefs.length, label: '', phase: 'run', msg: '전송을 준비합니다…' })
+    setProgIf({ done: 0, total: activeDefs.length, label: '', phase: 'run', msg: '전송을 준비합니다…' })
+    // [저장]용 제출 본문 — 교육청 전송 제외 + 이미 제출된 건은 교육청 상태·제출일 유지
+    const SAVE_ONLY = JSON.stringify({ eduoffice: false, keep_status: true })
+    const queueIds: string[] = [] // 저장 후 교육청 업로드(request-eduoffice) 등록할 점검
     let okAll = true
     const usedIds: string[] = []
     let strokesRefOut = '' // [G-6] 백엔드가 저장한 서명 스트로크 참조 — saveExtras에 보존 전달
@@ -754,7 +773,7 @@ export function InspectionForm() {
       const q = d.q!
       const exl = ex[d.label] || {}
       try {
-        setProg((p) => (p ? { ...p, label: d.name, msg: '점검 생성 · 결과 기록 · 서명' } : p))
+        setProgIf((p) => (p ? { ...p, label: d.name, msg: '점검 생성 · 결과 기록 · 서명' } : p))
         setStatus(d.label, 'run', '점검 생성')
         const items = q.map((question, i) => ({ code: `${d.label}-${i + 1}`, label: question.split('||')[0] }))
         // 이어서 작성/임시저장분이 있으면 그 점검에 이어서 기록, 아니면 새로 생성
@@ -797,7 +816,7 @@ export function InspectionForm() {
         if (eduSuccessIds.includes(created.id)) {
           // 이미 교육청 전송완료(success)된 점검의 수정 — 재서명·재제출을 건너뛰어
           // 상태(submitted)·전송상태(success)·기존 서명을 보존하고 항목만 갱신한다.
-          // 재전송 여부는 저장 완료 후 확인창에서 명시적으로 결정(request-eduoffice) [F-2].
+          // 재전송은 저장 후 '교육청에도 반영'(기본 켬) 또는 [전남교육청 업로드]로 등록(request-eduoffice) [F-2].
           usedIds.push(created.id)
           setStatus(d.label, 'done', '수정 저장 완료 (교육청 전송완료 건)')
         } else {
@@ -825,19 +844,25 @@ export function InspectionForm() {
           if (signRes.sign_strokes_ref) strokesRefOut = signRes.sign_strokes_ref
           }
           if (!needSubmit) {
+            // 재서명하면 서버 상태가 '서명완료'로 바뀌므로 '저장'(제출일·교육청 상태 유지)으로 제출 완료를 되살린다.
+            if (needSign) await api(`/inspections/${created.id}/submit`, { method: 'POST', body: SAVE_ONLY })
             usedIds.push(created.id)
-            setStatus(d.label, 'done', '수정 저장 완료 (점검일 유지)')
+            if (upload) queueIds.push(created.id) // 미전송·실패 건 교육청 업로드
+            setStatus(d.label, 'done', upload ? '수정 저장 완료 · 교육청 업로드 등록 중' : '수정 저장 완료 (점검일 유지)')
           } else {
-          const sub = await api<{ status: string; eduoffice: string | null }>(`/inspections/${created.id}/submit`, { method: 'POST' })
+          // 첫 제출은 [저장]이어도 종전처럼 교육청 전송 대기에 올린다(사립은 서버가 '전송 불필요'로 처리).
+          // 저장만 하고 대기열에 안 오르면 '못 올라간 점검'이 조용히 쌓인다(2026-12-03 운영 판단).
+          const sub = await api<{ status: string; eduoffice: string | null }>(`/inspections/${created.id}/submit`,
+            { method: 'POST' })
           usedIds.push(created.id)
-          setStatus(d.label, 'done', sub.eduoffice === 'pending' ? '제출 완료 · 교육청 전송 대기' : isPrivateSchool ? '제출 완료 (사립 · 교육청 업로드 제외)' : '제출 완료')
+          setStatus(d.label, 'done', sub.eduoffice === 'pending' ? '제출 완료 · 교육청 전송 대기' : isPrivateSchool ? '제출 완료 (사립 · 교육청 업로드 제외)' : upload ? '제출 완료' : '저장 완료 (교육청 미전송)')
           }
         }
       } catch (e) {
         okAll = false
         setStatus(d.label, 'err', e instanceof Error ? e.message : '제출 실패')
       }
-      setProg((p) => (p ? { ...p, done: p.done + 1 } : p))
+      setProgIf((p) => (p ? { ...p, done: p.done + 1 } : p))
     }
     await saveExtras(usedIds, strokesRefOut) // 기타의견·사진대지·확인자 등 부가정보 함께 저장 [057]
     setBusy(false)
@@ -850,34 +875,43 @@ export function InspectionForm() {
           setTitleEdits({})
         } catch { /* 학교 기본값 저장 실패는 무시 */ }
       }
-      // 전송완료(success) 건이 포함된 수정 저장 — 교육청 재전송(기존 건 수정) 여부 확인 [F-2]
+      // 전송완료(success) 건 수정 — '교육청에도 반영'(기본 켬)이거나 업로드 버튼이면 확인창 없이 재전송 등록 [F-2]
       const affected = usedIds.filter((id) => eduSuccessIds.includes(id))
-      let resent = false
-      if (affected.length && !isPrivateSchool && window.confirm('이미 교육청에 전송된 점검입니다. 수정 내용을 교육청에 재전송(기존 건 수정)할까요?')) {
+      const resendIds = !isPrivateSchool && (upload || eduReflect) ? affected : []
+      const toQueue = [...queueIds, ...resendIds.filter((id) => !queueIds.includes(id))]
+      let queueErr = ''
+      for (const id of toQueue) {
         try {
-          for (const id of affected) {
-            await api(`/inspections/${id}/request-eduoffice`, { method: 'POST' })
-          }
-          resent = true
-          setDraftNote('재전송 대기 등록 — 봇이 기존 교육청 건을 수정합니다')
+          await api(`/inspections/${id}/request-eduoffice`, { method: 'POST' })
         } catch (e) {
-          setSubmitErr(e instanceof Error ? `재전송 등록 실패: ${e.message}` : '재전송 등록에 실패했습니다. 점검 현황 상세에서 [교육청 재전송(수정)]으로 다시 시도하세요.')
+          queueErr = e instanceof Error ? e.message : '등록 실패'
         }
       }
-      setProg((p) => (p ? {
+      if (queueErr) {
+        setSubmitErr(`점검표는 저장됐지만 교육청 업로드 등록 실패: ${queueErr} — 점검 현황 상세에서 [교육청 업로드]로 다시 시도하세요.`)
+      } else if (resendIds.length) {
+        setDraftNote('교육청 재전송 대기 등록 — 봇이 교육청의 기존 기록을 수정합니다')
+      } else if (!viaUpload) {
+        setDraftNote(affected.length
+          ? '수정 저장 완료 — 교육청에는 반영하지 않았습니다(필요하면 [전남교육청 업로드])'
+          : '저장 완료 — 교육청 전송은 [전남교육청 업로드]를 누르세요')
+      }
+      const ok = !queueErr
+      setProgIf((p) => (p ? {
         ...p,
-        phase: 'done',
-        msg: isPrivateSchool
+        phase: ok ? 'done' : 'err',
+        msg: !ok ? '저장 완료 · 교육청 업로드 등록 실패 — 다시 시도하세요'
+          : isPrivateSchool
           ? '점검표 제출 완료 (사립학교 · 교육청 업로드 제외)'
-          : affected.length
-          ? (resent ? '수정 저장 + 교육청 재전송 대기 등록 완료' : '수정 저장 완료 (교육청 재전송 안 함)')
+          : resendIds.length
+          ? '수정 저장 + 교육청 재전송 대기 등록 완료'
           : '전남교육청 전송 대기 등록 완료',
       } : p))
       setDoneAll(true)
-      window.setTimeout(() => { setProg(null); setMailOpen(true) }, 1400) // 완료 잠깐 보여주고 자동 사라짐 → 메일창
+      window.setTimeout(() => { if (ok) setProgIf(null); setMailOpen(true) }, 1400) // 완료 잠깐 보여주고 자동 사라짐 → 메일창
     } else {
-      setProg((p) => (p ? { ...p, phase: 'err', msg: '일부 파트 전송 실패 — 상태 확인 후 다시 시도하세요' } : p))
-      setSubmitErr('일부 파트 제출에 실패했습니다. 상태를 확인하세요.')
+      setProgIf((p) => (p ? { ...p, phase: 'err', msg: '일부 파트 전송 실패 — 상태 확인 후 다시 시도하세요' } : p))
+      setSubmitErr('일부 파트 저장에 실패했습니다. 상태를 확인하세요.')
     }
   }
 
@@ -908,7 +942,7 @@ export function InspectionForm() {
         <div>
           <h2>종사자 안전·보건 점검표</h2>
           <div style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 3 }}>
-            전남교육청 Digital SHM System 저장 시 자동 전송 · 서식 그대로 PDF 출력
+            [저장]은 점검표만 저장 · [전남교육청 업로드]로 교육청 전송 · 서식 그대로 PDF 출력
           </div>
         </div>
         <div className="sp" />
@@ -1348,7 +1382,7 @@ export function InspectionForm() {
           <div className="insf-msg">
             {tally.e
               ? <>미입력 <b>{tally.e}개</b> 항목이 남아 있습니다. 저장하면 <b>미흡 {tally.b}건</b>이 다음 달 점검 확인 대상으로 이월됩니다.</>
-              : <>모든 항목 입력 완료. 저장하면 <b>미흡 {tally.b}건</b>이 다음 달 점검 확인 대상으로 이월되고, 전남교육청 SHM System에 자동 전송됩니다.</>}
+              : <>모든 항목 입력 완료. 저장하면 <b>미흡 {tally.b}건</b>이 다음 달 점검 확인 대상으로 이월됩니다. 전남교육청 SHM System 전송은 <b>[전남교육청 업로드]</b>로 합니다.</>}
           </div>
           <div className="insf-mailline">
             PDF 수신 <span className="to">{schoolMail || '학교 이메일 미등록'}</span> · 확인자 {mailSteps.join(' → ')}
@@ -1374,6 +1408,11 @@ export function InspectionForm() {
           <label className="insf-fu">
             <input type="checkbox" checked={followupOn} onChange={(e) => setFollowupOn(e.target.checked)} /> 추후보완
           </label>
+          {eduSuccessIds.length > 0 && !isPrivateSchool && (
+            <label className="insf-fu" title="이미 교육청에 올라간 점검입니다 — 켜 두면 저장 직후 교육청의 기존 기록도 고치도록 재전송을 등록합니다">
+              <input type="checkbox" checked={eduReflect} onChange={(e) => setEduReflect(e.target.checked)} /> 교육청에도 반영
+            </label>
+          )}
           <button className="btn" disabled={!ledger} onClick={() => setMailOpen(true)}>✉ 메일</button>
           <button className="btn" disabled={!ledger}
             title="보기와 같은 양식으로 인쇄 창을 엽니다 — 대상에서 'PDF로 저장'을 선택하세요"

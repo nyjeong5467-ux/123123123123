@@ -9,6 +9,7 @@ import { slotHasAny, type InspExtra } from '../lib/inspExtra'
 import { SlotImage } from './InspectionPhotos' // [사진 분리] dataUrl/path 양쪽 호환 사진 표시
 import { SignImage, waitForSheetImages } from './SignImage'
 import '../styles/inspectsheet.css'
+import { displayRole, findStaff, useStaffProfiles } from '../lib/myProfile' // 2026-12-03 출력 직책 = 계정 실제 직책
 import { normalizeApproval, primaryIdx, titleFor } from '../lib/approval' // [118] [123] 확인자 공용 규칙(학교/기관 구분·주확인자=담당자)
 
 // 기존 사용처(Inspection.tsx 등) 호환 재수출 — SignImage 본체는 components/SignImage.tsx로 이동.
@@ -42,6 +43,7 @@ const RES_COL: Record<string, 0 | 1 | 2> = { good: 0, ok: 0, poor: 1, fix: 1, na
 
 // 양식 본문 — 오버레이 보기와 메일 PDF 캡처([062])가 공용으로 사용
 export function InspectionSheetBody({ sheet }: { sheet: SheetData }) {
+  const staff = useStaffProfiles() // 2026-12-03 직책 표시용(작성자 계정 직책)
   const signer = sheet.parts.flatMap((p) => p.signatures).find((s) => s.signer)?.signer || ''
   const signedAt = sheet.parts
     .flatMap((p) => p.signatures)
@@ -141,11 +143,11 @@ export function InspectionSheetBody({ sheet }: { sheet: SheetData }) {
         <div className="inss-sec" data-brk><i />기본정보</div>
         <div className="inss-info" data-brk>
           <label><span>학교(기관)명</span><div className="v">{sheet.schoolName}</div></label>
-          {/* 소속명·부서명·직책 — 미기재(앱 제출분)면 학교 소속기관으로 폴백, 직책은 교육청
-              기관 계정 표기와 동일하게 '대표'(1008 협회 요청 — 과거 기록 소급 표시) */}
+          {/* 소속명·부서명·직책 — 미기재(앱 제출분)면 학교 소속기관으로 폴백. 직책은 작성자 계정의 실제 직책
+              (2026-12-03 직책 이분화 — '대표'는 교육청 업로드 전용, 옛 자동값 '대표'도 계정 직책으로 표시) */}
           <label><span>소속명</span><div className="v">{info?.org || sheet.agency || ''}</div></label>
           <label><span>부서명</span><div className="v">{info?.dept || sheet.agency || ''}</div></label>
-          <label><span>직책</span><div className="v">{info?.role || ((info?.org || sheet.agency) ? '대표' : '')}</div></label>
+          <label><span>직책</span><div className="v">{displayRole(info?.role, findStaff(staff, info?.writer || sheet.manager || '')?.position)}</div></label>
           <label><span>작성자</span><div className="v">{info?.writer || sheet.manager || ''}</div></label>
           <label><span>작성일</span><div className="v">{info?.writeDate || signedAt || sheet.date}</div></label>
           <label><span>점검일</span><div className="v">{info?.inspectDate || sheet.date}</div></label>
