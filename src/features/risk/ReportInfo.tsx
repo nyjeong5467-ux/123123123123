@@ -15,6 +15,7 @@ export type ReportInfoData = {
   period: string // 평가 기간
   assessors: string // 평가자
   acc_years: AccYearRow[] // 재해발생 현황 (최근 3년)
+  auto_rev?: number // [194] 평가 연도 기준 자동값(평가 기간·작성 연월·재해 연도) 맞춤 적용 표시 — 1회만 맞추고 이후엔 수정값 존중
 }
 
 type SchoolLite = { id: string; name: string; principal?: string; address?: string }
@@ -33,15 +34,32 @@ const IN_C: CSSProperties = { width: '100%', textAlign: 'center', padding: '6px 
 function currentYear(): number {
   return new Date().getFullYear()
 }
+// [194] 평가 연도(당해년도) 기준 자동값 — 평가 기간 = 그해 4월~6월, 보고서 작성 연월 = 그해 6월,
+//       재해발생 현황 = 직전 3개년(2026년 평가면 2025·2024·2023). 연도는 보고서 작성 연월 앞 4자리로 판단.
+export const periodOf = (y: number) => `${y}년 4월 ~ 6월`
+export const reportYmOf = (y: number) => `${y}. 06`
+export const yearOfInfo = (v?: ReportInfoData) => Number((v?.report_ym || '').slice(0, 4)) || currentYear()
+/** 연도에 맞춰 재해 3개년 행을 다시 짠다 — 같은 연도 행의 입력값은 유지, 새 연도 행은 빈 값 */
+function accRowsOf(y: number, prev: AccYearRow[], workers: string): AccYearRow[] {
+  return [y - 1, y - 2, y - 3].map((n) => {
+    const old = prev.find((r) => r.year.trim() === String(n))
+    return old ?? { year: String(n), workers, disease: '0', injury: '0', death: '0' }
+  })
+}
+/** 평가 연도를 바꾸거나 처음 맞출 때 — 평가 기간·작성 연월·재해 연도 행을 그 연도로 */
+export function withYear(v: ReportInfoData, y: number): ReportInfoData {
+  return { ...v, period: periodOf(y), report_ym: reportYmOf(y), acc_years: accRowsOf(y, v.acc_years ?? [], v.worker_total || ''), auto_rev: 1 }
+}
 export function emptyReportInfo(): ReportInfoData {
   const y = currentYear()
   return {
-    report_ym: `${y}. ${String(new Date().getMonth() + 1).padStart(2, '0')}`,
+    report_ym: reportYmOf(y),
     principal: '', address: '', worker_total: '', industry: '교육서비스업',
     members: '관리감독자, 산업안전보건 담당자, 현업종사원',
-    period: `${y}년 4월 ~ 6월`,
+    period: periodOf(y),
     assessors: '관리감독자, 업무 담당자(행정,급식), 한국산업안전협회',
-    acc_years: [String(y - 1), String(y - 2), String(y - 3)].map((year) => ({ year, workers: '', disease: '0', injury: '0', death: '0' })),
+    acc_years: accRowsOf(y, [], ''),
+    auto_rev: 1,
   }
 }
 
@@ -57,38 +75,49 @@ export function ReportInfo(p: {
 }) {
   const { sid, school, value } = p
 
-  // 대장 연동 — 현업종사원 수 프리필
-  const [ledger, setLedger] = useState<Ledger | null>(null)
+  // 대장 연동 — 현업종사원 수 (undefined = 불러오는 중, null = 실패)
+  const [ledger, setLedger] = useState<Ledger | null | undefined>(undefined)
   useEffect(() => {
     if (!sid) return
     let alive = true
+    setLedger(undefined)
     api<Ledger>(`/schools/${sid}/ledger`)
       .then((d) => { if (alive) setLedger(d) })
       .catch(() => { if (alive) setLedger(null) })
     return () => { alive = false }
   }, [sid])
 
-  // 초기화: 학교 목록·대장 값으로 프리필 (이후 수정 가능)
+  // [194] 학교 정보·대장 연동 — 학교와 대장을 다 불러온 뒤에 맞춘다(예전엔 불러오기 전에 빈 값으로 굳어 학교장·종사원 수가 비었음).
+  //  · 학교장·소재지·현업종사원 수: 비어 있거나 0이면 학교 정보·대장 값으로 채움(직접 고친 값은 유지)
+  //  · 재해 현황의 종사원 수 칸도 비어 있으면 같은 값으로
+  //  · 예전에 저장된 보고서는 평가 연도 기준 자동값(평가 기간·작성 연월·재해 연도)을 한 번 맞춤
   useEffect(() => {
-    if (value) return
-    const init = emptyReportInfo()
-    if (school?.principal) init.principal = school.principal
-    if (school?.address) init.address = school.address
-    if (ledger) {
-      init.worker_total = String(ledger.worker_total)
-      init.acc_years = init.acc_years.map((r) => ({ ...r, workers: String(ledger.worker_total) }))
+    if (!school || ledger === undefined) return
+    const base = value ?? emptyReportInfo()
+    let next = value?.auto_rev ? base : withYear(base, yearOfInfo(value))
+    const wt = ledger && ledger.worker_total > 0 ? String(ledger.worker_total) : ''
+    const fill: Partial<ReportInfoData> = {}
+    if (!next.principal.trim() && school.principal?.trim()) fill.principal = school.principal.trim()
+    if (!next.address.trim() && school.address?.trim()) fill.address = school.address.trim()
+    if ((!next.worker_total.trim() || next.worker_total.trim() === '0') && wt) fill.worker_total = wt
+    const workers = fill.worker_total ?? next.worker_total
+    if (workers && workers !== '0' && next.acc_years.some((r) => !r.workers.trim() || r.workers.trim() === '0')) {
+      fill.acc_years = next.acc_years.map((r) => (!r.workers.trim() || r.workers.trim() === '0' ? { ...r, workers } : r))
     }
-    p.onChange(init)
+    next = { ...next, ...fill }
+    if (!value || next !== base || Object.keys(fill).length) p.onChange(next)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, school, ledger])
 
   const v = value ?? emptyReportInfo()
   const patch = (next: Partial<ReportInfoData>) => p.onChange({ ...v, ...next })
+  const year = yearOfInfo(v)
+  const yearOpts = [...new Set([currentYear() + 1, currentYear(), currentYear() - 1, currentYear() - 2, year])].sort((a, b) => b - a)
 
   const FIELDS: [string, keyof ReportInfoData, string][] = [
     ['학교장', 'principal', '학교장 성명'],
     ['소재지', 'address', '학교 주소'],
-    ['현업종사원 수', 'worker_total', '예) 8명'],
+    ['현업종사원 수', 'worker_total', '학교 대장 종사자 수 (예: 8)'],
     ['업종', 'industry', ''],
     ['위험성평가 구성원', 'members', ''],
     ['평가 기간', 'period', ''],
@@ -104,7 +133,16 @@ export function ReportInfo(p: {
 
       {/* 1-1 학교 현황 */}
       <div style={SEC}>
-        <div style={SEC_H}>1-1 학교 현황</div>
+        <div style={SEC_H}>1-1 학교 현황
+          <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6, ...HINT }}>
+            평가 연도
+            <select className="select" style={{ height: 32, fontSize: 12.5, fontWeight: 700 }} value={year}
+              onChange={(e) => p.onChange(withYear(v, Number(e.target.value)))}>
+              {yearOpts.map((y) => <option key={y} value={y}>{y}년</option>)}
+            </select>
+            <span>평가 기간·작성 연월·재해 연도가 함께 바뀝니다</span>
+          </span>
+        </div>
         <div style={GRID}>
           <div style={LBL}>학교명</div>
           <div style={{ ...VAL, display: 'flex', alignItems: 'center', padding: '9px 14px', fontSize: 13, fontWeight: 700 }}>

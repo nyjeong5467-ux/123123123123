@@ -1,0 +1,80 @@
+/* [204] 위험성평가 ③ 청취조사 — 종사자별 조사표(종이 양식 형태) (접두사 hs-) */
+.hs-top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.hs-title { font-size: 14px; font-weight: 800; }
+.hs-hint { font-size: 11.5px; color: var(--muted); font-weight: 600; }
+.hs-prog { margin-left: auto; font-size: 12px; color: var(--muted); font-weight: 600; display: inline-flex; align-items: center; gap: 6px; position: relative; padding-bottom: 6px; }
+.hs-prog b { color: var(--ink); font-size: 13px; }
+.hs-prog b.ok { color: var(--ok-ink); }
+.hs-prog i { position: absolute; left: 0; bottom: 0; height: 3px; border-radius: 3px; background: var(--ok-ink); }
+.hs-missing { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; background: var(--amber-soft); color: var(--amber-ink); border-radius: 10px; padding: 8px 12px; font-size: 12.5px; font-weight: 600; margin-bottom: 10px; }
+.hs-missing .btn { margin-left: auto; height: 30px; font-size: 12px; }
+
+.hs-wrap { display: grid; grid-template-columns: 240px 1fr; gap: 16px; align-items: start; }
+.hs-list { border: 1px solid var(--line); border-radius: 14px; background: var(--card); padding: 6px 0; max-height: 720px; overflow-y: auto; position: sticky; top: 12px; }
+.hs-empty { padding: 14px; font-size: 12px; color: var(--muted); line-height: 1.6; }
+.hs-grp { padding: 4px 0 6px; border-bottom: 1px solid var(--line-2, var(--line)); }
+.hs-grp:last-child { border-bottom: 0; }
+.hs-grp-h { display: flex; align-items: baseline; justify-content: space-between; padding: 8px 14px 4px; font-size: 12px; }
+.hs-grp-h span { font-size: 11px; color: var(--muted); font-weight: 700; }
+.hs-person { display: flex; align-items: center; gap: 7px; width: 100%; border: 0; background: none; text-align: left; padding: 7px 14px; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; }
+.hs-person:hover { background: var(--card-2); }
+.hs-person.on { background: var(--violet-soft); color: var(--violet-d, var(--violet)); }
+.hs-person .ic { color: var(--muted); flex: none; }
+.hs-person .ic.ok { color: var(--ok-ink); }
+.hs-person .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hs-person .jb { font-size: 11px; color: var(--muted); font-weight: 600; }
+.hs-person .py { font-size: 9.5px; font-weight: 800; color: var(--amber-ink); background: var(--amber-soft); border-radius: 999px; padding: 1px 6px; }
+.hs-addp { margin: 2px 14px 4px; border: 1px dashed var(--line); background: none; border-radius: 8px; padding: 3px 9px; font: inherit; font-size: 11px; font-weight: 700; color: var(--ink-2); cursor: pointer; display: inline-flex; align-items: center; gap: 3px; }
+.hs-addp:hover { border-color: var(--violet); color: var(--violet); }
+
+.hs-sheet { border: 1px solid var(--line); border-radius: 14px; background: var(--card); padding: 14px 16px; min-width: 0; }
+.hs-none { text-align: center; color: var(--muted); padding: 40px; }
+.hs-sheet-h { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+.hs-sheet-h > b { font-size: 16px; }
+.hs-sheet-h > span:not(.sp):not(.hs-pos):not(.hs-donetag) { font-size: 12px; color: var(--muted); font-weight: 600; }
+.hs-sheet-h .sp { flex: 1; }
+.hs-donetag { display: inline-flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 800; color: var(--ok-ink); background: var(--ok-soft); border-radius: 999px; padding: 2px 8px; }
+.btn.hs-nav { height: 30px; font-size: 12px; padding: 0 10px; }
+.hs-pos { font-size: 12px; color: var(--muted); font-weight: 700; min-width: 48px; text-align: center; }
+
+.hs-form { width: 100%; border-collapse: collapse; table-layout: fixed; border: 1.5px solid var(--ink-2); font-size: 12.5px; }
+.hs-form th, .hs-form td { border: 1px solid var(--line); padding: 0; vertical-align: top; }
+.hs-form th { background: var(--card-2); font-weight: 800; color: var(--ink); padding: 8px 10px; text-align: center; vertical-align: middle; width: 96px; font-size: 12px; }
+.hs-form th.sec { text-align: left; width: auto; padding: 7px 12px; }
+.hs-form th.sec span { font-weight: 600; color: var(--muted); font-size: 11px; margin-left: 6px; }
+.hs-form th.exp { vertical-align: top; padding-top: 10px; }
+.hs-form td.ro { padding: 8px 12px; color: var(--ink-2); line-height: 1.5; }
+.hs-form input, .hs-form textarea { width: 100%; border: 0; outline: none; background: transparent; font: inherit; font-size: 12.5px; color: var(--ink); padding: 8px 10px; }
+.hs-form textarea { resize: vertical; line-height: 1.6; display: block; min-height: 48px; }
+.hs-form input:focus, .hs-form textarea:focus { background: var(--violet-soft); box-shadow: inset 0 0 0 1.5px var(--violet); }
+.hs-form .cause { display: flex; align-items: center; gap: 4px; border-top: 1px dashed var(--line); padding-left: 10px; }
+.hs-form .cause span { flex: none; font-size: 11px; color: var(--muted); font-weight: 700; }
+.hs-form .cause input { padding: 6px 8px; color: var(--ink-2); }
+.hs-prevnote { margin-top: 8px; font-size: 11.5px; color: var(--amber-ink); font-weight: 600; }
+
+.hs-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.btn.hs-done-on { background: var(--ok-soft); color: var(--ok-ink); font-weight: 800; }
+.hs-msg { font-size: 12.5px; color: var(--ok-ink); font-weight: 700; }
+.btn.hs-next { margin-left: auto; font-weight: 800; }
+@media (max-width: 1100px) { .hs-wrap { grid-template-columns: 1fr; } .hs-list { position: static; max-height: 300px; } }
+.hs-form col.h { width: 96px; }
+/* [205] 근로자 성명 선택 · 이전 작성 내용 보기 */
+.hs-sel { width: 100%; border: 0; background: transparent; font: inherit; font-size: 12.5px; color: var(--ink); padding: 8px 6px; outline: none; cursor: pointer; }
+.hs-sel:focus { background: var(--violet-soft); }
+.hs-form td input.hs-custom { border-top: 1px dashed var(--line); }
+.hs-exbtn { float: right; border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 2px 10px; font: inherit; font-size: 11.5px; font-weight: 700; color: var(--violet); cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+.hs-exbtn:hover { border-color: var(--violet); background: var(--violet-soft); }
+.hs-ex { display: grid; gap: 10px; }
+.hs-ex-note { font-size: 12px; color: var(--muted); }
+.hs-ex-empty { text-align: center; color: var(--muted); font-size: 12.5px; padding: 24px 0; }
+.hs-ex-item { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.6; }
+.hs-ex-item .c { color: var(--ink-2); font-size: 12px; }
+.hs-ex-item .o { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; font-size: 12px; color: var(--ink-2); }
+.hs-ex-item .o b { color: var(--muted); font-weight: 700; margin-right: 4px; }
+/* [206] 예시 → 경험담 적용 */
+.hs-ex-done { display: inline-block; margin-left: 8px; color: var(--ok-ink); font-weight: 800; }
+.hs-ex-item .ap { display: flex; align-items: center; gap: 6px; margin-top: 8px; flex-wrap: wrap; font-size: 11.5px; color: var(--muted); }
+.hs-ex-item .ap .btn { height: 28px; font-size: 12px; padding: 0 12px; }
+.hs-ex-item .ap .slot { width: 26px; height: 26px; border-radius: 7px; border: 1px solid var(--line); background: var(--card); font: inherit; font-size: 12px; font-weight: 800; color: var(--ink-2); cursor: pointer; }
+.hs-ex-item .ap .slot:hover { border-color: var(--violet); color: var(--violet); }
+.hs-ex-item .ap .slot.full { background: var(--card-2); color: var(--muted); }

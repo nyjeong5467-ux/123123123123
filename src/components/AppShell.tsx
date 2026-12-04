@@ -1,3 +1,4 @@
+import { LawDock } from './LawDock'
 import { type MouseEvent as ReactMouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
@@ -512,6 +513,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         : children}
       {/* 법령 검색 플로팅 버튼 — 전 화면 공통(법령 검색 화면에서는 본문과 겹치므로 숨김) */}
       {!loc.pathname.startsWith('/law') && <LawFab />}
+      <LawDock />{/* [190] 작성 화면 법령 찾기 */}
     </div>
   )
 }

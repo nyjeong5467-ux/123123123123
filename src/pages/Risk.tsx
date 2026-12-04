@@ -1187,6 +1187,7 @@ export function Risk() {
                 busy={surveyBusy}
                 msg={surveyMsg}
                 onNext={() => { setSurveyTab('participants'); setSurveyMsg('') }}
+                inspector={sel?.manager ?? ''}
               />
             )}
 

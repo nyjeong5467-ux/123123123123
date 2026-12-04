@@ -1,0 +1,31 @@
+/* [207] 위험성평가 ④ 평가표·감소대책 — 격자 표(칸 안에서 바로 작성), 내용 전부 보이게, 10행 넘으면 표 안 스크롤 */
+.at-grid { border-collapse: collapse; table-layout: fixed; border: 1.5px solid var(--ink-2); }
+.at-grid th { background: var(--card-2) !important; border: 1px solid var(--line) !important; color: var(--ink) !important; padding: 7px 6px !important; white-space: normal !important; line-height: 1.35; }
+.at-grid td { border: 1px solid var(--line); padding: 0 !important; vertical-align: top; background: var(--card); }
+.at-grid tr.at-high td, .at-grid tbody tr:has(.at-to) td { background: color-mix(in srgb, var(--amber-soft) 55%, var(--card)); }
+.at-grid .at-ta { display: block; width: 100%; border: 0; outline: none; resize: none; overflow: hidden; background: transparent; font: inherit; font-size: 12px; line-height: 1.55; color: var(--ink); padding: 7px 8px; min-height: 34px; white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }
+.at-grid .input, .at-grid .select { width: 100% !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; background: transparent !important; min-height: 34px !important; height: 34px; padding: 6px 6px !important; font-size: 12px !important; }
+.at-grid .at-ta:focus, .at-grid .input:focus, .at-grid .select:focus { background: var(--violet-soft) !important; box-shadow: inset 0 0 0 1.5px var(--violet) !important; }
+.at-grid td > .btn { margin: 4px auto; display: inline-flex; border: 0; background: none; color: var(--muted); }
+.at-grid td > .btn:hover { color: var(--red-ink); }
+.at-grid td:first-child { vertical-align: middle; }
+.at-scroll { max-height: 760px; overflow: auto; border-radius: 4px; }
+.at-scroll .at-grid thead th { position: sticky; top: 0; z-index: 2; }
+.at-score { margin: 6px 6px 0; border-radius: 6px; padding: 4px 2px; font-weight: 800; font-size: 13px; }
+.at-score span { font-size: 10px; font-weight: 800; }
+.at-to { display: flex; gap: 3px; justify-content: center; margin: 5px 4px 6px; }
+.at-to button { flex: 1; border: 1px solid var(--line); background: var(--card); border-radius: 5px; font: inherit; font-size: 11px; font-weight: 700; color: var(--muted); padding: 2px 0; cursor: pointer; }
+.at-to button.on { background: var(--violet); border-color: var(--violet); color: #fff; }
+.at-auto td { background: color-mix(in srgb, var(--violet-soft) 35%, var(--card)); }
+.at-src { display: inline-block; margin: 5px 0 0 7px; font-size: 10px; font-weight: 800; color: var(--violet); background: var(--violet-soft); border-radius: 999px; padding: 1px 7px; }
+/* [208] 감소대책 3-3·3-4 — 5행 넘으면 표 안 스크롤(높이는 RowScroll이 실제 5번째 행 끝으로 맞춤) */
+.at-scroll.at-rows { max-height: none; overflow: auto; border-bottom: 1px solid var(--line); }
+/* [209] 개선예정일·완료일 전체 적용 */
+.at-bulk { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; padding: 7px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card-2); font-size: 12px; }
+.at-bulk-t { font-weight: 800; color: var(--ink); margin-right: 4px; }
+.at-bulk label { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--ink-2); }
+.at-bulk .input { height: 30px; width: 140px; font-size: 12px; padding: 0 8px; }
+.at-bulk .btn { height: 30px; font-size: 12px; padding: 0 12px; }
+.at-bulk-sep { width: 1px; height: 18px; background: var(--line); margin: 0 6px; }
+.at-bulk-h { order: -1; margin-right: auto; color: var(--muted); font-size: 11.5px; }
+.at-bulk-f { display: inline-flex; align-items: center; gap: 8px; }

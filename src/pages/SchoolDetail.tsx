@@ -5,11 +5,12 @@ import { api } from '../lib/api'
 import { type ApprovalStep, APPROVAL_MAX, APPROVAL_MIN, APPROVAL_TITLE_SUGGEST, approvalLabel, defaultApproval, fetchApproval, normalizeApproval } from '../lib/approval' // [118] [123]
 import { Modal } from '../components/Modal'
 import { InfoTip } from '../components/InfoTip'
-import { MsdsFormModal } from '../components/MsdsFormModal'
 import { AccidentFormModal } from '../components/AccidentFormModal'
 import { HistoryFormModal } from '../components/HistoryFormModal'
 import { StaffRosterModal } from '../components/StaffRosterModal'
 import '../styles/schoolhub.css'
+import { SchoolEquipCard } from '../features/school/SchoolEquipCard' // [197] 기계·기구 및 설비
+import { SchoolMsdsCard } from '../features/school/SchoolMsdsCard' // [201] MSDS 편집
 
 const PART_LABEL: Record<string, string> = {
   catering: '급식', facility: '시설', cleaning: '미화', commute: '통학', night_duty: '당직',
@@ -123,6 +124,7 @@ const SD_SECTIONS: { id: string; label: string }[] = [
   { id: 'sd-memos', label: '현장 메모' },
   { id: 'sd-workers', label: '종사자' },
   { id: 'sd-approval', label: '확인자' }, // [123] 결재선 → 확인자 용어 통일
+  { id: 'sd-equip', label: '기계·기구' }, // [197]
   { id: 'sd-history', label: '점검자 이력' },
   { id: 'sd-works', label: '업무 이력' },
 ]
@@ -152,7 +154,6 @@ export function SchoolDetail() {
   const [wDraft, setWDraft] = useState<WRow[]>([])
   const [saveBusy, setSaveBusy] = useState(false)
   const [saveErr, setSaveErr] = useState('')
-  const [msdsModal, setMsdsModal] = useState(false)
   const [accidentModal, setAccidentModal] = useState(false)
   const [historyModal, setHistoryModal] = useState(false)
   const [steps, setSteps] = useState<ApprovalStep[]>([])
@@ -1025,15 +1026,15 @@ export function SchoolDetail() {
         </div>
       </div>
 
-      <div className="grid2">
-        <div className="ledger">
-          <div className="lh"><h2>MSDS</h2><div className="sp" /><button className="btn btn-ghost sd-xs" onClick={() => setMsdsModal(true)}><Plus size={13} /> 추가</button></div>
-          <div className="card-body">
-            {data.msds.length
-              ? data.msds.map((m) => <div className="kv" key={m.id}><b>{m.area}</b><span>{m.substances.join(', ') || '—'}</span></div>)
-              : <div className="tstate">등록된 MSDS가 없습니다.</div>}
-          </div>
+      {/* [197]·[201] 기계·기구 및 설비 | MSDS — 양식처럼 나란히, 둘 다 위험성평가 유해위험정보로 연동 */}
+      {id && (
+        <div className="grid2 se-pair">
+          <SchoolEquipCard sid={id} />
+          <SchoolMsdsCard sid={id} legacy={data.msds} />
         </div>
+      )}
+
+      <div>
         <div className="ledger">
           <div className="lh"><h2>산재 현황</h2><div className="sp" /><button className="btn btn-ghost sd-xs" onClick={() => setAccidentModal(true)}><Plus size={13} /> 추가</button></div>
           <div className="card-body">
@@ -1144,13 +1145,6 @@ export function SchoolDetail() {
           schoolId={id || ''}
           schoolName={data?.school.name}
           onClose={() => setStaffModal(false)}
-          onSaved={() => setReload((r) => r + 1)}
-        />
-      )}
-      {msdsModal && (
-        <MsdsFormModal
-          schoolId={id || ''}
-          onClose={() => setMsdsModal(false)}
           onSaved={() => setReload((r) => r + 1)}
         />
       )}

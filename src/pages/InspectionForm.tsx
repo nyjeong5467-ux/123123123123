@@ -1045,7 +1045,7 @@ export function InspectionForm() {
             <table className="insf-chk">
               <colgroup><col /><col width="72" /><col width="72" /><col width="86" /><col width="34%" /></colgroup>
               <thead>
-                <tr><th>점검항목</th><th className="c">양호</th><th className="c">미흡</th><th className="c">해당없음</th><th>비고(보완계획)</th></tr>
+                <tr><th>점검항목</th><th className="c">양호</th><th className="c">미흡</th><th className="c">해당없음</th><th>비고</th></tr>
               </thead>
               <tbody>
                 {d.q!.map((q, i) => {
@@ -1082,7 +1082,7 @@ export function InspectionForm() {
                       <td className="insf-memo">
                         {cv ? (
                           <>
-                            <input value={remark} placeholder="보완계획"
+                            <input value={remark}
                               onChange={(e) => setRemarks((p) => ({ ...p, [code]: e.target.value }))} />
                             <span className="insf-carrytag" title={`지난 점검값 ${carried}${prevVals[code] ? ' (기록)' : ' (기본)'}`}>추천</span>
                             <div className="insf-sugg">
@@ -1094,7 +1094,7 @@ export function InspectionForm() {
                           </>
                         ) : (
                           <>
-                            <input placeholder="보완계획" value={remarks[code] ?? ''} onChange={(e) => setRemarks((p) => ({ ...p, [code]: e.target.value }))} />
+                            <input value={remarks[code] ?? ''} onChange={(e) => setRemarks((p) => ({ ...p, [code]: e.target.value }))} />
                             {/* 법령 근거 추천 — 누른 조문만 비고 끝에 '(「법령」 제N조 의거)'로 붙는다(자동 삽입 없음) */}
                             <LawHint code={code} query={remarks[code] ?? ''} onPick={(pk) => setRemarks((p) => ({ ...p, [code]: appendCitation(p[code] ?? '', pk) }))} />
                             {/* 비고 추천문구 칩 — 결과값(양호/미흡/해당없음)은 건드리지 않고 비고칸만 원탭 입력·재탭 해제 [테스터 요청 #5] */}
@@ -1432,7 +1432,7 @@ export function InspectionForm() {
             onClick={(e) => e.stopPropagation()}>
             <div style={{ fontWeight: 800, fontSize: 15.5, marginBottom: 4 }}>🕘 지난 비고 불러오기</div>
             <div className="muted" style={{ fontSize: 12, marginBottom: 12 }}>
-              이 학교의 과거 점검에서 비고(보완계획)를 가져와 현재 폼에 채웁니다. 어느 방문까지 거슬러 갈지 선택하세요.
+              이 학교의 과거 점검에서 비고를 가져와 현재 폼에 채웁니다. 어느 방문까지 거슬러 갈지 선택하세요.
             </div>
             {pastVisits.map((v, i) => (
               <label key={v.date} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 10px', borderRadius: 10, cursor: 'pointer',

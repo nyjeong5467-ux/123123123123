@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { Modal } from './Modal'
 import { api } from '../lib/api'
 
+const MSDS_PARTS = ['급식', '시설', '미화', '통학', '당직']
+
 export function MsdsFormModal({
   schoolId, onClose, onSaved,
 }: {
@@ -48,12 +50,20 @@ export function MsdsFormModal({
     >
       {error && <div className="login-err">{error}</div>}
       <label className="field">
-        <span>구역</span>
+        <span>공정(구역)</span>
+        {/* [197] 공정을 골라 등록 — 위험성평가 유해위험정보의 같은 공정 유해화학물질로 연동된다 */}
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {MSDS_PARTS.map((p) => (
+            <button key={p} type="button" className={'btn ' + (area === p ? 'btn-primary' : 'btn-ghost')} style={{ height: 32, fontSize: 12.5 }}
+              onClick={() => setArea(p)}>{p}</button>
+          ))}
+        </div>
         <input
           className="input"
+          style={{ marginTop: 6 }}
           value={area}
           onChange={(e) => setArea(e.target.value)}
-          placeholder="급식실 / 시설창고 / 미화"
+          placeholder="위에서 고르거나 직접 입력 (예: 급식)"
           required
         />
       </label>
@@ -63,7 +73,7 @@ export function MsdsFormModal({
           className="input"
           value={substances}
           onChange={(e) => setSubstances(e.target.value)}
-          placeholder="락스, 세제, 락카 (쉼표로 구분)"
+          placeholder="예: LPG, 락스, 세제, 락카 (쉼표로 구분)"
         />
       </label>
     </Modal>
