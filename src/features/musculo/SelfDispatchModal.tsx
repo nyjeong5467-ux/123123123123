@@ -13,6 +13,7 @@ import { Bell, Check, Copy, Plus, RefreshCw, Send, Trash2, Users } from 'lucide-
 import { api } from '../../lib/api'
 import { Modal } from '../../components/Modal'
 import { InfoTip } from '../../components/InfoTip'
+import { schoolLabel } from '../../lib/schoolLabel'
 
 type Recipient = {
   id?: string
@@ -257,7 +258,7 @@ export function SelfDispatchModal({
       footer={<button className="btn btn-ghost" onClick={onClose}>닫기</button>}
     >
       <div className="muted" style={{ marginTop: -4, fontSize: 12.5 }}>
-        <b style={{ color: 'var(--ink)' }}>{school.name}</b> · 점검자 {school.manager || '—'}
+        <b style={{ color: 'var(--ink)' }}>{schoolLabel(school.name, school.id)}</b> · 점검자 {school.manager || '—'}
       </div>
 
       {/* 서브 탭 */}

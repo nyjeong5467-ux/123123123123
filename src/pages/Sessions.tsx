@@ -11,6 +11,7 @@ import { Modal } from '../components/Modal'
 import { InfoTip } from '../components/InfoTip'
 import '../styles/sessions.css'
 import { seesAll } from '../lib/perms'
+import { registerSchools, schoolLabel } from '../lib/schoolLabel'
 
 type School = {
   id: string
@@ -155,7 +156,7 @@ export function Sessions({ embedded = false }: { embedded?: boolean } = {}) {
     // 기본 점검자 = 로그인 사용자(각자 자신부터 시작). 비어있으면 공란.
     if (user?.login) setInspectorId(user.login)
     let alive = true
-    api<School[]>('/schools')
+    api<School[]>('/schools').then(registerSchools)
       .then((d) => { if (alive) setSchools(d) })
       .catch((e) => { if (alive) setError(e instanceof Error ? e.message : '오류') })
     api<{ role?: string }>('/auth/me')
@@ -437,7 +438,7 @@ export function Sessions({ embedded = false }: { embedded?: boolean } = {}) {
                 return (
                   <button key={s.id} className={'sess-chip' + (on ? ' on' : '')} onClick={() => toggleSchool(s.id)}>
                     {on && <Check size={13} style={{ flex: 'none' }} />}
-                    <span className="nm">{s.name}</span>
+                    <span className="nm">{schoolLabel(s.name, s.id)}</span>
                     {s.school_level && <span className="lv">{s.school_level}</span>}
                   </button>
                 )
@@ -620,7 +621,7 @@ export function Sessions({ embedded = false }: { embedded?: boolean } = {}) {
                 return (
                   <button key={s.id} className={'sess-chip' + (on ? ' on' : '')} onClick={() => toggleESchool(s.id)}>
                     {on && <Check size={13} style={{ flex: 'none' }} />}
-                    <span className="nm">{s.name}</span>
+                    <span className="nm">{schoolLabel(s.name, s.id)}</span>
                     {s.school_level && <span className="lv">{s.school_level}</span>}
                   </button>
                 )

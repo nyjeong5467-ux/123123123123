@@ -15,6 +15,7 @@ import {
 import MasterBoard from '../features/schedule/MasterBoard'
 import '../styles/schedule.css'
 import { hasBox, isInspectorAcct } from '../lib/perms'
+import { registerSchools, schoolLabel } from '../lib/schoolLabel'
 
 type Me = { role: string; name?: string; login_id?: string }
 type Account = { name: string; role: string; login_id: string }
@@ -98,7 +99,7 @@ export function Schedule() {
             if (alive) setAccNames(users.filter((u) => isInspectorAcct(u) && u.name).map((u) => u.name))
           } catch { /* 점검자 계정 없으면 무시 */ }
           try {
-            const sc = await api<{ id: string; name: string; manager?: string; inspection_agency?: string }[]>('/schools')
+            const sc = await api<{ id: string; name: string; manager?: string; inspection_agency?: string }[]>('/schools').then(registerSchools)
             if (alive) setSchoolList(Array.isArray(sc)
               ? sc.filter((s) => s && s.name).map((s) => ({
                 id: s.id, name: s.name,
@@ -511,7 +512,7 @@ export function Schedule() {
                   return (
                     <label key={s.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 12px', cursor: 'pointer', fontSize: 12.5, background: on ? 'var(--violet-soft, #eaf0fb)' : undefined }}>
                       <input type="checkbox" checked={on} onChange={() => toggleSchool(s.name)} />
-                      {s.name}
+                      {schoolLabel(s.name, s.id)}
                     </label>
                   )
                 })}

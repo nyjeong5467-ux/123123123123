@@ -13,6 +13,7 @@ import { Pagination, SortableTh, type ExportColumn } from '../components/table'
 import { SchoolFormModal } from '../components/SchoolFormModal'
 import { CycleBanner, type WorkStats } from '../components/CycleBanner'
 import '../styles/schoolhub.css'
+import { registerSchools, schoolLabel } from '../lib/schoolLabel'
 
 type School = {
   id: string
@@ -176,7 +177,7 @@ export function SchoolsHub() {
     setError('')
     ;(async () => {
       try {
-        const schools = await api<School[]>('/schools')
+        const schools = await api<School[]>('/schools').then(registerSchools)
         const list = Array.isArray(schools) ? schools : []
         const details: Row[] = list.map((s) => ({ school: s, total: null, mismatch: false }))
         // 종사자수·인원대조는 집계 1콜(GET /schools/workers-summary)로 전 학교 채움(2026-10-22).
@@ -468,7 +469,7 @@ export function SchoolsHub() {
                   <tr key={r.school.id} onClick={() => nav(`/schools/${r.school.id}`)}>
                     <td>{(q.page - 1) * q.pageSize + i + 1}</td>
                     <td>{r.school.school_level ? <span className="pillx doing">{r.school.school_level}</span> : '—'}</td>
-                    <td><b>{r.school.name}</b>{r.school.region && <span className="muted" style={{ marginLeft: 6, fontSize: 11.5 }}>{r.school.region}</span>}{r.school.contracted === false && <span className="pillx na" style={{ marginLeft: 6 }}>미계약</span>}</td>
+                    <td><b>{schoolLabel(r.school.name, r.school.id)}</b>{r.school.region && <span className="muted" style={{ marginLeft: 6, fontSize: 11.5 }}>{r.school.region}</span>}{r.school.contracted === false && <span className="pillx na" style={{ marginLeft: 6 }}>미계약</span>}</td>
                     <td>{r.school.principal || '—'}</td>
                     <td>{r.school.manager || '—'}</td>
                     <td className="c">{r.total != null ? <b>{r.total}명</b> : <span className="muted">—</span>}</td>

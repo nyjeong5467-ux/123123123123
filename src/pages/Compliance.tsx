@@ -20,6 +20,7 @@ import {
   type CxDoc, type CxSheet,
 } from '../features/compliance/ComplianceSheet'
 import '../styles/hier.css'
+import { registerSchools, schoolLabel } from '../lib/schoolLabel'
 
 type School = { id: string; name: string; manager?: string; school_level?: string; address?: string; email?: string; assigned_inspector_id?: string }
 
@@ -124,7 +125,7 @@ export function Compliance() {
   useEffect(() => {
     let alive = true
     Promise.all([
-      api<School[]>('/schools').catch(() => [] as School[]),
+      api<School[]>('/schools').then(registerSchools).catch(() => [] as School[]),
       api<{ doc: CxDoc }>(`/ops/docs/${DOC_KEY}`).catch(() => ({ doc: {} as CxDoc })),
     ]).then(([s, d]) => {
       if (!alive) return
@@ -261,7 +262,7 @@ export function Compliance() {
     <div className="page rv">
       <div className="breadcrumb">
         <Link to="/">홈</Link> / {sel
-          ? <><a onClick={() => { setSel(null); setEditKey('') }} style={{ cursor: 'pointer' }}>이행점검</a> / <b>{sel.name}</b></>
+          ? <><a onClick={() => { setSel(null); setEditKey('') }} style={{ cursor: 'pointer' }}>이행점검</a> / <b>{schoolLabel(sel.name, sel.id)}</b></>
           : <b>이행점검</b>}
       </div>
       <div className="bar">
@@ -310,7 +311,7 @@ export function Compliance() {
                     <tr key={r.school.id + r.periodKey} onClick={() => { /* [081] 행 클릭 = 해당 조사지 편집 화면 바로 열기 */ setSel(r.school); setEditKey(r.periodKey) }}>
                       <td><b>{periodLabel(r.periodKey)}</b></td>
                       <td className="c">{r.school.school_level ? <span className="pillx doing">{r.school.school_level}</span> : '—'}</td>
-                      <td><b>{r.school.name}</b></td>
+                      <td><b>{schoolLabel(r.school.name, r.school.id)}</b></td>
                       <td>{r.school.manager || '—'}</td>
                       <td className="c"><span className={'pillx ' + st[1]} title={tip}>{st[0]}</span></td>
                       <td className="c">
@@ -338,7 +339,7 @@ export function Compliance() {
         <>
           <div className="rkh-schoolhead">
             <button className="rkh-back" onClick={() => setSel(null)}><ArrowLeft size={14} /> 학교 목록</button>
-            <span className="rkh-schoolname">{sel.name}</span>
+            <span className="rkh-schoolname">{schoolLabel(sel.name, sel.id)}</span>
             <span className="rkh-schoolmgr">점검자 {sel.manager || '—'}</span>
             {/* 위험성평가와 동일한 위치(학교 헤더 우측) — 리스트 위 상단 버튼 */}
             <div style={{ marginLeft: 'auto' }}>
@@ -419,7 +420,7 @@ export function Compliance() {
         <>
           <div className="rkh-schoolhead">
             <button className="rkh-back" onClick={() => setEditKey('')}><ArrowLeft size={14} /> 조사지 리스트</button>
-            <span className="rkh-schoolname">{sel.name}</span>
+            <span className="rkh-schoolname">{schoolLabel(sel.name, sel.id)}</span>
             <span className="rkh-schoolmgr">{periodLabel(editKey)} 점검 조사지</span>
             {editSheet.status === 'submitted' && <span className="pillx ok" style={{ marginLeft: 8 }}>제출 완료 · {editSheet.submitted_date}</span>}
           </div>
@@ -446,7 +447,7 @@ export function Compliance() {
       {/* 조사지 생성 모달 */}
       {createOpen && sel && (
         <Modal
-          title={`조사지 작성 · ${sel.name}`}
+          title={`조사지 작성 · ${schoolLabel(sel.name, sel.id)}`}
           onClose={() => setCreateOpen(false)}
           footer={(
             <>

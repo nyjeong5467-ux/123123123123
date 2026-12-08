@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Activity, AlertTriangle, BookOpen, CheckCircle2, ChevronRight, ClipboardCheck, FileCheck2, ListTodo, StickyNote } from 'lucide-react'
 import { api } from '../lib/api'
+import { schoolLabel } from '../lib/schoolLabel'
 import { useAuth } from '../lib/auth'
 import { hasMusDraft } from '../lib/musDraft'
 
@@ -275,7 +276,7 @@ export function TodayHero(p: {
                     <span className="sc" role="link" tabIndex={0}
                       onClick={(e) => { e.preventDefault(); nav('/schools/' + t.school_id) }}
                       onKeyDown={(e) => { if (e.key === 'Enter') nav('/schools/' + t.school_id) }}>
-                      {t.school_name}
+                      {schoolLabel(t.school_name, t.school_id)}
                     </span>
                     <span className="tx">{t.text}</span>
                     {t.by && <span className="by">{t.by}</span>}

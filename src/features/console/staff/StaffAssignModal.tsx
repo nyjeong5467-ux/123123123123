@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom'
 import { ArrowRight, Check, Search, X } from 'lucide-react'
 import { api } from '../../../lib/api'
 import { type SchoolLite, todayStr, addDays } from './staffData'
+import { schoolLabel } from '../../../lib/schoolLabel'
 
 type Props = {
   schools: SchoolLite[]
@@ -164,7 +165,7 @@ export default function StaffAssignModal({ schools, inspectors, initialFrom, onC
                           <tr key={s.id} className={v && v !== from ? 'sf-changed' : ''}>
                             <td><input type="checkbox" checked={checked.has(s.id)}
                               onChange={(e) => setChecked((c) => { const n = new Set(c); if (e.target.checked) n.add(s.id); else n.delete(s.id); return n })} /></td>
-                            <td><b>{s.name}</b>{s.school_level && <span className="muted" style={{ marginLeft: 6, fontSize: 11.5 }}>{s.school_level}</span>}</td>
+                            <td><b>{schoolLabel(s.name, s.id)}</b>{s.school_level && <span className="muted" style={{ marginLeft: 6, fontSize: 11.5 }}>{s.school_level}</span>}</td>
                             <td className="muted">{s.region || '—'}</td>
                             <td>{from === NONE ? <span className="muted">없음</span> : from}</td>
                             <td><ArrowRight size={14} className="muted" /></td>

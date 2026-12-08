@@ -15,6 +15,7 @@ import {
   sumSaves, timeMinutes, todayKst, useAsync, useDeviceLabels, userOnsite, weekDays, DOW, summarizeEvents, getLedgerDetail, setLedgerDetail,
 } from './data'
 import { MiniMap } from './MiniMap'
+import { schoolLabel } from '../../lib/schoolLabel'
 
 // ── 드릴다운 요청(셸이 탭으로 바꿔 연다) ──
 export type OpenReq =
@@ -664,7 +665,7 @@ export function UserPanel({ st, setSt, open, login_id, name }: PanelProps & { lo
                     <tbody>
                       {sch.rows.map((x) => (
                         <tr key={x.school_id || x.school_name}>
-                          <td><Who name={x.school_name} onClick={() => open({ kind: 'school', school_id: x.school_id, school_name: x.school_name })} /></td>
+                          <td><Who name={schoolLabel(x.school_name, x.school_id)} onClick={() => open({ kind: 'school', school_id: x.school_id, school_name: x.school_name })} /></td>
                           <td className="tm">{hm(x.first_hm, x.first_at)}</td>
                           <td className="tm">{hm(x.last_hm, x.last_at)}</td>
                           <td className="num">{x.events}</td>
@@ -780,7 +781,7 @@ export function SchoolPanel({ st, setSt, open, school_id, school_name }: PanelPr
   }), [visits])
   return (
     <div>
-      <Head icon={<School size={17} />} title={school_name}><span className="muted" style={{ fontSize: 12 }}>{school_id}</span></Head>
+      <Head icon={<School size={17} />} title={schoolLabel(school_name, school_id)}><span className="muted" style={{ fontSize: 12 }}>{school_id}</span></Head>
       <div className="act-tools">
         <RangeNav from={from} to={to} onChange={setRange} maxDays={62} />
         <div className="bws-tools" style={{ margin: 0 }}>

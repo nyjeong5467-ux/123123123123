@@ -6,6 +6,7 @@ import { useTableQuery, type FilterDef } from '../lib/useTableQuery'
 import { useAffiliationScope } from '../lib/affiliationScope'
 import { ExportButton, FilterBar, Pagination, SortableTh, type ExportColumn } from '../components/table'
 import { SchoolFormModal } from '../components/SchoolFormModal'
+import { registerSchools, schoolLabel } from '../lib/schoolLabel'
 
 type School = {
   id: string
@@ -60,7 +61,7 @@ export function SchoolStatus() {
     let alive = true
     setLoading(true)
     setError('')
-    api<School[]>('/schools')
+    api<School[]>('/schools').then(registerSchools)
       .then((d) => { if (alive) { setSchools(Array.isArray(d) ? d : []); setLoading(false) } })
       .catch((e) => { if (alive) { setError(e instanceof Error ? e.message : '오류'); setLoading(false) } })
     return () => { alive = false }
@@ -161,7 +162,7 @@ export function SchoolStatus() {
                   <tr key={s.id} onClick={() => setEditing(s)}>
                     <td>{(q.page - 1) * q.pageSize + i + 1}</td>
                     <td>{s.school_level ? <span className="pillx doing">{s.school_level}</span> : '—'}</td>
-                    <td><b>{s.name}</b></td>
+                    <td><b>{schoolLabel(s.name, s.id)}</b></td>
                     <td>{s.principal || '—'}</td>
                     <td>{s.supervisor || '—'}</td>
                     <td>{s.manager || '—'}</td>

@@ -17,6 +17,7 @@ import { Modal } from '../components/Modal'
 import { InfoTip } from '../components/InfoTip'
 import '../styles/billingws.css'
 import { can, roleIf } from '../lib/perms'
+import { registerSchools, schoolLabel } from '../lib/schoolLabel'
 
 type School = { id: string; name: string }
 type Account = { name: string; role: string; login_id: string }
@@ -225,7 +226,7 @@ export function Billing({ embedded = false }: { embedded?: boolean } = {}) {
 
   useEffect(() => {
     let alive = true
-    api<School[]>('/schools').then((d) => { if (alive) setSchools(d) }).catch(() => {})
+    api<School[]>('/schools').then(registerSchools).then((d) => { if (alive) setSchools(d) }).catch(() => {})
     api<Account[]>('/users/roster').then((d) => { if (alive) setStaffNames(d.filter((u) => u.name).map((u) => u.name)) }).catch(() => {})
     // 역할 조회 — 실패 시 비본사로 간주(경영자 장부·연동설정·국세청 숨김)
     api<Me>('/auth/me').then((d) => { if (alive) setMe({ role: roleIf(can(d, 'billing.settings')), modules: Array.isArray(d.modules) ? d.modules : [] }) }).catch(() => { if (alive) setMe(null) })
@@ -636,7 +637,7 @@ export function Billing({ embedded = false }: { embedded?: boolean } = {}) {
                   <div className="bws-combo-list">
                     {schoolMatches.map((s, i) => (
                       <button key={s.id} type="button" className={i === schoolHl ? 'hl' : ''} onMouseDown={(e) => e.preventDefault()} onClick={() => pickSchool(s)}>
-                        {s.name}
+                        {schoolLabel(s.name, s.id)}
                         {invoices.some((v) => v.school_id === s.id) && <span className="sub">발행 이력</span>}
                       </button>
                     ))}

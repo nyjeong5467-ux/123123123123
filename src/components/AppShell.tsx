@@ -37,6 +37,7 @@ import { useTheme } from '../lib/theme'
 import { useAuth } from '../lib/auth'
 import { api } from '../lib/api'
 import { LawFab } from './LawFab'
+import { registerSchools, schoolLabel } from '../lib/schoolLabel'
 
 type SchoolLite = { id: string; name: string; address?: string }
 
@@ -236,7 +237,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let alive = true
-    api<SchoolLite[]>('/schools')
+    api<SchoolLite[]>('/schools').then(registerSchools)
       .then((data) => {
         if (alive) setSchools(Array.isArray(data) ? data : [])
       })
@@ -389,7 +390,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                       transition: 'background 0.12s',
                     }}
                   >
-                    <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink)' }}>{s.name}</div>
+                    <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink)' }}>{schoolLabel(s.name, s.id)}</div>
                     {s.address && (
                       <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>{s.address}</div>
                     )}
@@ -436,7 +437,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     }}
                   >
                     <div>
-                      <div className="t">{a.school_name}</div>
+                      <div className="t">{schoolLabel(a.school_name, a.school_id)}</div>
                       <div className="s">{a.message}</div>
                     </div>
                   </div>

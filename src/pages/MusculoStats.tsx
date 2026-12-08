@@ -12,6 +12,7 @@ import {
   classifyWorker, parsePastedData,
   type PartAnswer, type PartKey, type Thresh, type Verdict, type Worker,
 } from '../features/musculo/symptomStats'
+import { registerSchools, schoolLabel } from '../lib/schoolLabel'
 
 type School = { id: string; name: string; manager?: string }
 type Doc = Record<string, { workers: Worker[]; updated?: string; curThresh?: Thresh; prevThresh?: Thresh }>
@@ -45,7 +46,7 @@ export function MusculoStats() {
   useEffect(() => {
     let alive = true
     Promise.all([
-      api<School[]>('/schools').catch(() => [] as School[]),
+      api<School[]>('/schools').then(registerSchools).catch(() => [] as School[]),
       api<{ doc: Doc }>(`/ops/docs/${DOC_KEY}`).catch(() => ({ doc: {} as Doc })),
     ]).then(([s, d]) => {
       if (!alive) return
@@ -209,7 +210,7 @@ export function MusculoStats() {
                   <option value="">학교 선택…</option>
                   {schools.map((s) => (
                     <option key={s.id} value={s.id}>
-                      {s.name}{doc[s.id]?.workers?.length ? ` · ${doc[s.id].workers.length}명` : ''}
+                      {schoolLabel(s.name, s.id)}{doc[s.id]?.workers?.length ? ` · ${doc[s.id].workers.length}명` : ''}
                     </option>
                   ))}
                 </select>

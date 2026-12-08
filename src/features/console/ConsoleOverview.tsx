@@ -18,6 +18,7 @@ import StaffAssignModal from './staff/StaffAssignModal'
 import type { SchoolLite } from './staff/staffData'
 import '../../styles/contact.css'
 import { isInspectorAcct } from '../../lib/perms'
+import { registerSchools, schoolLabel } from '../../lib/schoolLabel'
 
 // ── 경영 현황 탭 — 회사 관리자용 경영 지표·이력·편집형 경영 콘텐츠만.
 //    (학교별 업무 진행률·학교 대장은 홈/학교 탭 담당 — 중복 제거. 집계 API 1회씩만 호출.)
@@ -68,7 +69,7 @@ export default function ConsoleOverview() {
   useEffect(() => {
     let alive = true
     Promise.all([
-      api<School[]>('/schools').catch(() => [] as School[]),
+      api<School[]>('/schools').then(registerSchools).catch(() => [] as School[]),
       api<UserAcc[]>('/users/roster').catch(() => null),
       api<Complaint[]>('/complaints').catch(() => [] as Complaint[]),
       api<Visit[]>('/visits').catch(() => [] as Visit[]),
@@ -145,7 +146,7 @@ export default function ConsoleOverview() {
   const phoneOf = (name: string) => { const u = users.find((x) => x.name === name); return (u && phones[u.login_id]) || '' }
   const pending = rows.filter((r) => r.st !== 'done' && r.st !== 'canceled').length
   const unacked = rows.filter((r) => r.st === 'sent').length
-  const schoolName = (id: string) => schools.find((s) => s.id === id)?.name || id
+  const schoolName = (id: string) => schoolLabel(schools.find((s) => s.id === id)?.name, id) || id
 
   if (loading) return <div className="tstate">불러오는 중…</div>
 
@@ -223,7 +224,7 @@ export default function ConsoleOverview() {
           {assignFrom !== null && (
             <StaffAssignModal schools={schools} inspectors={inspectors.map((p) => p.name)} initialFrom={assignFrom || undefined}
               onClose={() => setAssignFrom(null)}
-              onSaved={(m) => { setAssignFrom(null); setAssignMsg(m); api<School[]>('/schools').then((x) => setSchools(Array.isArray(x) ? x : [])).catch(() => {}) }} />
+              onSaved={(m) => { setAssignFrom(null); setAssignMsg(m); api<School[]>('/schools').then(registerSchools).then((x) => setSchools(Array.isArray(x) ? x : [])).catch(() => {}) }} />
           )}
 
           <div className="ledger">
@@ -269,7 +270,7 @@ export default function ConsoleOverview() {
             <label className="field">
               <span>학교</span>
               <select className="select" value={vSid} onChange={(e) => setVSid(e.target.value)}>
-                {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                {schools.map((s) => <option key={s.id} value={s.id}>{schoolLabel(s.name, s.id)}</option>)}
               </select>
             </label>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>

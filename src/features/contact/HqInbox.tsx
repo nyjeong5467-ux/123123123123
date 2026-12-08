@@ -7,6 +7,7 @@ import { Check } from 'lucide-react'
 import { Modal } from '../../components/Modal'
 import { type AckDoc, type ContactMeta, type MetaDoc, kindLabel, META_KEY, ackKey, fmtTs, getDoc, nowIso, patchItem } from './contactData'
 import '../../styles/contact.css'
+import { schoolLabel } from '../../lib/schoolLabel'
 
 type Item = { id: string; m: ContactMeta }
 
@@ -99,7 +100,7 @@ export function HqPastModal({ inbox, onClose }: { inbox: ReturnType<typeof useHq
         return (
           <div className="ct-past-row" key={it.id}>
             <div><span className={'ct-kind k-' + it.m.kind}>{kindLabel(it.m)}</span>{it.m.send!.text}</div>
-            <div className="mt">{it.m.school_name} · 받은 날 {fmtTs(it.m.send!.ts)}{a?.ack_ts && ` · 확인 ${fmtTs(a.ack_ts)}`}
+            <div className="mt">{schoolLabel(it.m.school_name, it.m.school_id)} · 받은 날 {fmtTs(it.m.send!.ts)}{a?.ack_ts && ` · 확인 ${fmtTs(a.ack_ts)}`}
               {a?.act && ` · 조치 ${fmtTs(a.act.ts)}: ${a.act.text}`}{it.m.closed === 'done' && !a?.act && ' · 본사 완료 처리'}</div>
           </div>
         )

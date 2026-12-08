@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ChevronLeft, Pencil, Plus, Trash2 } from 'lucide-react'
 import { api } from '../lib/api'
+import { registerSchools, schoolLabel } from '../lib/schoolLabel'
 import { type ApprovalStep, APPROVAL_MAX, APPROVAL_MIN, APPROVAL_TITLE_SUGGEST, approvalLabel, defaultApproval, fetchApproval, normalizeApproval } from '../lib/approval' // [118] [123]
 import { Modal } from '../components/Modal'
 import { InfoTip } from '../components/InfoTip'
@@ -212,7 +213,7 @@ export function SchoolDetail() {
   // 학교 기본 정보 전체 필드 — 목록 API에서 조회 (대장에는 일부 필드만 있음)
   useEffect(() => {
     let alive = true
-    api<FullSchool[]>('/schools')
+    api<FullSchool[]>('/schools').then(registerSchools)
       .then((list) => { if (alive) setInfo(Array.isArray(list) ? list.find((x) => x.id === id) ?? null : null) })
       .catch(() => { if (alive) setInfo(null) })
     return () => { alive = false }
@@ -634,9 +635,9 @@ export function SchoolDetail() {
   const s = data.school
   return (
     <div className="page rv">
-      <div className="breadcrumb"><Link to="/schools">학교</Link> / <b>{s.name}</b></div>
+      <div className="breadcrumb"><Link to="/schools">학교</Link> / <b>{schoolLabel(s.name, s.id)}</b></div>
       <div className="bar">
-        <h2>{s.name}</h2>
+        <h2>{schoolLabel(s.name, s.id)}</h2>
         <span className={'pillx ' + (s.is_private ? 'doing' : 'ok')}>{s.is_private ? '사립' : '국공립'}</span>
         <div className="sp" />
         <Link to="/schools" className="pill"><ChevronLeft size={15} /> 학교 목록으로</Link>

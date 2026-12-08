@@ -21,6 +21,7 @@ import { ResumeEditModal } from './staff/StaffResume'
 import { type ContactData, StaffComplaintsPane, complaintCount, useContactData, useStaffComplaints } from '../contact/StaffComplaints'
 import '../../styles/staff.css'
 import { isInspectorAcct } from '../../lib/perms'
+import { registerSchools, schoolLabel } from '../../lib/schoolLabel'
 
 type Person = { login: string; name: string; role: string; affiliation: string }
 type SubTab = 'today' | 'schools' | 'att' | 'cmp'
@@ -79,7 +80,7 @@ export default function ConsoleStaffHistory() {
     return () => { alive = false }
   }, [])
   useEffect(() => {
-    api<SchoolLite[]>('/schools').then((s) => setSchools(Array.isArray(s) ? s : [])).catch(() => setSchools([]))
+    api<SchoolLite[]>('/schools').then(registerSchools).then((s) => setSchools(Array.isArray(s) ? s : [])).catch(() => setSchools([]))
   }, [reloadSchools])
 
   // 점검자 목록 = 현장 점검자 계정 + 기록이 있는 작성자(계정 없는 경우 포함)
@@ -238,7 +239,7 @@ function PersonDetail({ person, reg, resume, attPerson, schools, today, sched, s
           </div>
           <div className="sf-schools">
             <button className="sf-link sf-schools-btn" onClick={() => setSub('schools')} title="담당 학교 목록 보기">담당 학교 {schools.length}개</button>
-            {schools.slice(0, 8).map((s) => <span key={s.id} className="sf-chip">{s.name}</span>)}
+            {schools.slice(0, 8).map((s) => <span key={s.id} className="sf-chip">{schoolLabel(s.name, s.id)}</span>)}
             {schools.length > 8 && <span className="muted">외 {schools.length - 8}개</span>}
           </div>
         </div>
@@ -327,7 +328,7 @@ function WorkPane({ login, name, sched, todayR }: { login: string; name: string;
                   ))}
                   {r.extra.map((x) => (
                     <tr key={'x' + x.module + x.record_id} className="sf-extra-row" style={{ cursor: 'pointer' }} onClick={() => nav(`/schools/${x.school_id}`)}>
-                      <td><b>{x.school_name}</b></td>
+                      <td><b>{schoolLabel(x.school_name, x.school_id)}</b></td>
                       <td><span className="muted">계획 없음</span></td>
                       <td><span className="sf-res extra"><CircleSlash size={14} /> 계획 외</span></td>
                       <td>{recCell([x])}</td>
@@ -392,7 +393,7 @@ function SchoolsPane({ login, schools }: { login: string; schools: SchoolLite[] 
               const r = last[s.id]
               return (
                 <tr key={s.id} onClick={() => nav(`/schools/${s.id}`)} style={{ cursor: 'pointer' }} title="학교 상세로 이동">
-                  <td><b>{s.name}</b></td>
+                  <td><b>{schoolLabel(s.name, s.id)}</b></td>
                   <td>{s.school_level || '—'}</td>
                   <td className="muted">{s.region || '—'}</td>
                   <td>{s.contracted === false ? <span className="pillx warn">미계약</span> : <span className="pillx ok">계약</span>}</td>
@@ -453,7 +454,7 @@ function Records({ login, day }: { login: string; day?: string }) {
               <tr key={`${r.module}-${r.record_id}`} onClick={() => nav(`/schools/${r.school_id}`)} style={{ cursor: 'pointer' }} title="학교 상세로 이동">
                 <td style={{ whiteSpace: 'nowrap' }}>{r.date ? r.date.slice(0, 10) : '—'}</td>
                 <td><span className={'pillx ' + (MODULE_PILL[r.module] || 'na')}>{r.title || MODULE_LABEL[r.module] || r.module}</span></td>
-                <td><b>{r.school_name}</b>{(r.count ?? 1) > 1 && <span className="muted" style={{ fontSize: 11, marginLeft: 6 }}>제출 {r.count}회 통합</span>}</td>
+                <td><b>{schoolLabel(r.school_name, r.school_id)}</b>{(r.count ?? 1) > 1 && <span className="muted" style={{ fontSize: 11, marginLeft: 6 }}>제출 {r.count}회 통합</span>}</td>
                 <td>{r.status ? (STATUS_LABEL[r.status] || r.status) : '—'}</td>
               </tr>
             ))}

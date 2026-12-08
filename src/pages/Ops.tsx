@@ -4,6 +4,7 @@ import { ShieldAlert, Plus, Footprints } from 'lucide-react'
 import { api } from '../lib/api'
 import { useTableQuery, type FilterDef } from '../lib/useTableQuery'
 import { ExportButton, FilterBar, Pagination, SortableTh, type ExportColumn } from '../components/table'
+import { registerSchools, schoolLabel } from '../lib/schoolLabel'
 
 type School = { id: string; name: string; education_count: number | null }
 type Complaint = { id: string; school_id: string; date: string; content: string; status: string }
@@ -73,7 +74,7 @@ export function Ops() {
     Promise.all([
       api<Record<string, unknown>>('/ops/dashboard').catch(() => ({} as Record<string, unknown>)),
       api<Complaint[]>('/complaints').catch(() => [] as Complaint[]),
-      api<School[]>('/schools').catch(() => [] as School[]),
+      api<School[]>('/schools').then(registerSchools).catch(() => [] as School[]),
       api<Visit[]>('/visits').catch(() => [] as Visit[]),
     ])
       .then(([d, c, s, v]) => {
@@ -150,7 +151,7 @@ export function Ops() {
     ([, v]) => typeof v === 'number' || typeof v === 'string',
   )
 
-  const schoolName = (id: string) => schools.find((s) => s.id === id)?.name || id
+  const schoolName = (id: string) => schoolLabel(schools.find((s) => s.id === id)?.name, id) || id
 
   return (
     <div className="page rv">
@@ -187,7 +188,7 @@ export function Ops() {
               <span>학교</span>
               <select className="select" value={fSid} onChange={(e) => setFSid(e.target.value)}>
                 {schools.length === 0 && <option value="">학교 없음</option>}
-                {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                {schools.map((s) => <option key={s.id} value={s.id}>{schoolLabel(s.name, s.id)}</option>)}
               </select>
             </label>
             <label className="field">
@@ -239,7 +240,7 @@ export function Ops() {
               <span>학교</span>
               <select className="select" value={vSid} onChange={(e) => setVSid(e.target.value)}>
                 {schools.length === 0 && <option value="">학교 없음</option>}
-                {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                {schools.map((s) => <option key={s.id} value={s.id}>{schoolLabel(s.name, s.id)}</option>)}
               </select>
             </label>
             <label className="field">

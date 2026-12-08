@@ -3,6 +3,7 @@
 // onPick(학교) 로 선택을 상위에 알린다(상위가 세션/일정에 편입).
 import { useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
+import { schoolLabel } from '../lib/schoolLabel'
 
 export type PickSchool = { id: string; name: string; manager?: string; agency?: string }
 
@@ -85,7 +86,7 @@ export function SchoolScopePicker({
               display: 'block', width: '100%', textAlign: 'left', border: 0, background: 'transparent',
               padding: '7px 12px', cursor: 'pointer', fontSize: 12.5, borderBottom: '1px solid var(--line, #f0f0f0)',
             }}>
-            {s.name}
+            {schoolLabel(s.name, s.id)}
           </button>
         ))}
         {!q.trim() && pool.length > 80 && (

@@ -17,6 +17,7 @@ import { useTableQuery, type FilterDef } from '../lib/useTableQuery'
 import '../styles/hier.css'
 import '../styles/eduws.css'
 import { can } from '../lib/perms'
+import { schoolLabel } from '../lib/schoolLabel'
 
 // ── 타입 ──
 type Me = { login_id?: string; name?: string; role?: string }
@@ -424,7 +425,7 @@ export function Education() {
       recQ.all.map((r) => [r.seq || '', PLACEHOLDER_NAME.test(r.person_name) ? '' : r.person_name, r.job, r.note || '', pct(r.progress), STATUS_LABEL[statusOf(r)], r.memo || '', r.manager || '']))
   }
 
-  const tabLabel = (t: TabId) => (t === 'overview' ? '교육 이수 현황' : t === 'admin' ? '명단 인입·관리' : schoolName(t.slice(7)))
+  const tabLabel = (t: TabId) => (t === 'overview' ? '교육 이수 현황' : t === 'admin' ? '명단 인입·관리' : schoolLabel(schoolName(t.slice(7)), t.slice(7)))
   const recentSchools = ws.tabs.filter((t) => t.startsWith('school:')).map((t) => t.slice(7))
 
   // ════════ 패널: 교육 이수 현황 ════════
@@ -448,7 +449,7 @@ export function Education() {
           <label>학교
             <select className="select" value={fSchool} onChange={(e) => setFSchool(e.target.value)}>
               <option value="">전체 학교</option>
-              {(ov?.schools || []).map((s) => <option key={s.school_id} value={s.school_id}>{s.school_name}</option>)}
+              {(ov?.schools || []).map((s) => <option key={s.school_id} value={s.school_id}>{schoolLabel(s.school_name, s.school_id)}</option>)}
             </select>
           </label>
           <label>교육 묶음 <select className="select" value="h2" onChange={() => {}}><option value="h2">{COURSE_LABEL}</option></select></label>
@@ -500,7 +501,7 @@ export function Education() {
                   const r = s.total ? Math.round(s.completed / s.total * 100) : 0
                   return (
                     <tr key={s.school_id} className={'edw-r' + (selId === s.school_id ? ' edw-on' : '')} onClick={() => setSelId(s.school_id)} onDoubleClick={() => openTab(`school:${s.school_id}`)}>
-                      <td><b>{s.school_name}</b>{s.unnamed > 0 && <span className="muted" style={{ fontSize: 11, marginLeft: 6 }}>성명 미기입 {s.unnamed}</span>}</td>
+                      <td><b>{schoolLabel(s.school_name, s.school_id)}</b>{s.unnamed > 0 && <span className="muted" style={{ fontSize: 11, marginLeft: 6 }}>성명 미기입 {s.unnamed}</span>}</td>
                       <td className="c">{s.total}명</td>
                       <td className="c">{s.completed}명</td>
                       <td className="c">{s.in_progress}명</td>
@@ -531,7 +532,7 @@ export function Education() {
             {sel && (
               <>
                 <div className="cap">선택한 학교</div>
-                <div className="nm">{sel.school_name}</div>
+                <div className="nm">{schoolLabel(sel.school_name, sel.school_id)}</div>
                 <div className="meta">대상 근무자 {sel.total}명{sel.manager ? ` · 담당 ${sel.manager}` : ''}</div>
                 <div className="edw-donut">
                   <div className="ring" style={{ ['--p' as string]: `${selRate}%` }}><span>{selRate}%</span></div>
@@ -571,7 +572,7 @@ export function Education() {
       <>
         <button className="edw-back" onClick={() => setWs((w) => ({ ...w, active: 'overview' }))}><ArrowLeft size={14} /> 학교 목록</button>
         <div className="edw-head">
-          <div><h3>{st?.school_name || schoolName(sid)}</h3><div className="sub">근무자별 교육 진도{st?.manager ? ` · 담당 점검자 ${st.manager}` : ''}</div></div>
+          <div><h3>{schoolLabel(st?.school_name, sid) || schoolName(sid)}</h3><div className="sub">근무자별 교육 진도{st?.manager ? ` · 담당 점검자 ${st.manager}` : ''}</div></div>
           <div className="sp" />
           <button className="edw-btn" onClick={exportSchool}><Download size={15} /> 현황 다운로드</button>
           {isHq && <button className="edw-btn" onClick={() => void sendMail()}><Mail size={15} /> 진도 메일</button>}

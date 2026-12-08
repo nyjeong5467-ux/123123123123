@@ -8,6 +8,7 @@ import { AFFILIATIONS, isAffiliation } from '../../lib/affiliations'
 import { InfoTip } from '../../components/InfoTip'
 import ConsoleNotify from './ConsoleNotify'
 import UnuploadedPanel from './UnuploadedPanel'
+import { schoolLabel } from '../../lib/schoolLabel'
 
 type InspJob = {
   job_id: string
@@ -560,7 +561,7 @@ export default function ConsoleEduoffice() {
                   <Fragment key={j.job_id}>
                   <tr style={j.status === 'failed' ? { background: 'var(--red-soft, #fde7e8)' } : undefined}>
                     <td>{MODULE_LABEL[j.module] ?? j.module}</td>
-                    <td><b>{j.school_name}</b></td>
+                    <td><b>{schoolLabel(j.school_name, j.school_id)}</b></td>
                     <td>{j.signer || '—'}</td>
                     <td>
                       <span className={'pillx ' + st.cls}>{st.label}</span>

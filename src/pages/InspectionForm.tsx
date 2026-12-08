@@ -17,6 +17,7 @@ import { PhotoLightbox, SlotImage, THUMB_W } from '../components/InspectionPhoto
 import '../styles/inspectform.css'
 import { type ApprovalStep, defaultApproval, fetchApproval, primaryIdx, titleFor } from '../lib/approval' // [118] [123]
 import { LEGACY_AUTO_ROLE, useMyProfile, useStaffProfiles } from '../lib/myProfile'
+import { registerSchools, schoolLabel } from '../lib/schoolLabel'
 
 // 기존 사용처 호환 재수출 — InspExtra 본체는 lib/inspExtra.ts로 이동(공용 매칭 로직과 함께).
 export type { InspExtra } from '../lib/inspExtra'
@@ -258,7 +259,7 @@ export function InspectionForm() {
   /* 학교 목록 + 기본 선택 */
   useEffect(() => {
     let alive = true
-    api<School[]>('/schools')
+    api<School[]>('/schools').then(registerSchools)
       .then((d) => {
         if (!alive) return
         setSchools(d)
@@ -983,7 +984,7 @@ export function InspectionForm() {
           <label className="field">
             <span>학교(기관)명</span>
             <select className="select" value={sid} onChange={(e) => setParams({ school: e.target.value })}>
-              {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              {schools.map((s) => <option key={s.id} value={s.id}>{schoolLabel(s.name, s.id)}</option>)}
             </select>
             <span className={'insf-hint' + (totalExcl ? ' hit' : '')}>
               {totalExcl

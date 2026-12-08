@@ -10,6 +10,7 @@ import { Modal } from '../components/Modal'
 import { InfoTip } from '../components/InfoTip'
 import { useMyProfile, useStaffProfiles } from '../lib/myProfile'
 import '../styles/mail.css'
+import { registerSchools, schoolLabel } from '../lib/schoolLabel'
 
 type MailRow = { uid: string; subject: string; sender: string; date: string }
 type MailDetail = MailRow & { to: string; body: string; attachments: string[] }
@@ -97,7 +98,7 @@ export function Mail() {
     api<{ login_id: string; settings: MailSettings }>('/mail/my-settings')
       .then((d) => { if (alive) { setSettings(d.settings); setSettingsDone(true) } })
       .catch(() => { if (alive) { setSettings(null); setSettingsDone(true) } })
-    api<SchoolLite[]>('/schools')
+    api<SchoolLite[]>('/schools').then(registerSchools)
       .then((d) => { if (alive) setSchools(Array.isArray(d) ? d : []) })
       .catch(() => { if (alive) setSchools([]) })
     api<{ contacts: Record<string, SchoolContact> }>('/mail/school-contacts')
@@ -291,7 +292,7 @@ export function Mail() {
             <select className="select" style={{ width: 200 }} value={sentSchool}
               onChange={(e) => setSentSchool(e.target.value)}>
               <option value="">전체 학교</option>
-              {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              {schools.map((s) => <option key={s.id} value={s.id}>{schoolLabel(s.name, s.id)}</option>)}
             </select>
           </div>
           <div className="twrap">
@@ -506,7 +507,7 @@ function ComposeModal({
             <option value="">학교 선택 안 함</option>
             {schools.map((s) => (
               <option key={s.id} value={s.id}>
-                {s.name}{contacts[s.id]?.email ? ` · ${contacts[s.id].email}` : ''}
+                {schoolLabel(s.name, s.id)}{contacts[s.id]?.email ? ` · ${contacts[s.id].email}` : ''}
               </option>
             ))}
           </select>

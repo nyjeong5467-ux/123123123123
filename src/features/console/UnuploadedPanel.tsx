@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom'
 import { AlertTriangle, CheckCircle2, ExternalLink, RefreshCw, Send } from 'lucide-react'
 import { api } from '../../lib/api'
 import { can } from '../../lib/perms'
+import { schoolLabel } from '../../lib/schoolLabel'
 
 type Visit = {
   school_id: string
@@ -107,7 +108,7 @@ export default function UnuploadedPanel() {
               <tr><td colSpan={5} className="tstate">못 올라간 점검이 없습니다.</td></tr>
             ) : rows.map((v) => (
               <tr key={key(v)}>
-                <td><b>{v.school_name}</b></td>
+                <td><b>{schoolLabel(v.school_name, v.school_id)}</b></td>
                 <td style={{ whiteSpace: 'nowrap' }}>{v.visit_date}</td>
                 <td style={{ fontSize: 12 }}>{v.members.map((m) => m.part).join(', ')}</td>
                 <td style={{ fontSize: 12, whiteSpace: 'normal', overflowWrap: 'anywhere' }} title={v.detail}>

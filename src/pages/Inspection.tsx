@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, ChevronRight, ClipboardCheck, Trash2, X } from 'lucide-react'
 import { api } from '../lib/api'
+import { registerSchools, schoolLabel } from '../lib/schoolLabel'
 import { useAuth } from '../lib/auth'
 import { useAffiliationScope } from '../lib/affiliationScope'
 import { Modal } from '../components/Modal'
@@ -350,7 +351,7 @@ export function Inspection() {
       return
     }
     let alive = true
-    api<School[]>('/schools')
+    api<School[]>('/schools').then(registerSchools)
       .then((d) => {
         if (!alive) return
         setSchools(Array.isArray(d) ? d : [])
@@ -774,7 +775,7 @@ export function Inspection() {
       )}
       <div className="breadcrumb">
         <Link to="/">홈</Link> / {sel
-          ? <><a onClick={() => setSel(null)} style={{ cursor: 'pointer' }}>안전점검</a> / <b>{sel.name}</b></>
+          ? <><a onClick={() => setSel(null)} style={{ cursor: 'pointer' }}>안전점검</a> / <b>{schoolLabel(sel.name, sel.id)}</b></>
           : <b>안전점검</b>}
       </div>
       <div className="bar">
@@ -815,7 +816,7 @@ export function Inspection() {
                         <X size={13} />
                       </button>
                       <div className="inh-mywork-info">
-                        <div className="t">{r.school.name}</div>
+                        <div className="t">{schoolLabel(r.school.name, r.school.id)}</div>
                         <div className="p">{r.parts.map((p) => PART_LABEL[p.part] || p.part).join(' · ')}</div>
                       </div>
                       <button
@@ -873,7 +874,7 @@ export function Inspection() {
                       >
                         <td>{r.date || '—'}</td>
                         <td className="c">{r.school.school_level ? <span className="pillx doing">{r.school.school_level}</span> : '—'}</td>
-                        <td><b>{r.school.name}</b></td>
+                        <td><b>{schoolLabel(r.school.name, r.school.id)}</b></td>
                         <td className="inh-mgr">{r.school.manager || '—'}</td>
                         <td className="c"><span className={'pillx ' + st.cls}>{st.label}</span></td>
                         <td className="c"><span className={'pillx ' + eo.cls}>{eo.label}</span></td>
@@ -917,7 +918,7 @@ export function Inspection() {
         <>
           <div className="inh-schoolhead">
             <button className="inh-back" onClick={() => setSel(null)}><ArrowLeft size={14} /> 학교 목록</button>
-            <span className="inh-schoolname">{sel.name}</span>
+            <span className="inh-schoolname">{schoolLabel(sel.name, sel.id)}</span>
             <span className="inh-schoolmgr">점검자 {sel.manager || '—'}</span>
           </div>
 
@@ -962,7 +963,7 @@ export function Inspection() {
                           }}
                         >
                           <td>{sheet.date || '—'}</td>
-                          <td><b>{sel.name}</b></td>
+                          <td><b>{schoolLabel(sel.name, sel.id)}</b></td>
                           <td>{sel.manager || '—'}</td>
                           <td className="c"><span className={'pillx ' + st.cls}>{st.label}</span></td>
                           <td className="c"><span className={'pillx ' + eo.cls}>{eo.label}</span></td>
@@ -1009,7 +1010,7 @@ export function Inspection() {
 
       {open && sel && (
         <Modal
-          title={`안전점검 생성 · ${sel.name}`}
+          title={`안전점검 생성 · ${schoolLabel(sel.name, sel.id)}`}
           onClose={() => { if (!busy) setOpen(false) }}
           footer={(
             <>

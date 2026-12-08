@@ -40,6 +40,7 @@ import { TodayHero } from '../components/TodayHero'
 import { HomePopupGate } from '../components/HomePopup'
 import './../styles/home.css'
 import { isInspectorAcct, roleIf, seesAll } from '../lib/perms'
+import { registerSchools, schoolLabel } from '../lib/schoolLabel'
 
 /* ===================== 타입 ===================== */
 type School = {
@@ -206,7 +207,7 @@ export function Home() {
   useEffect(() => {
     let alive = true
     Promise.all([
-      api<School[]>('/schools').catch(() => [] as School[]),
+      api<School[]>('/schools').then(registerSchools).catch(() => [] as School[]),
       api<Visit[]>('/visits').catch(() => [] as Visit[]),
       api<Accident[]>('/accidents').catch(() => [] as Accident[]),
     ]).then(([s, v, a]) => {
@@ -1234,7 +1235,7 @@ export function Home() {
                         const mine = schools.filter((s) => s.manager === myName)
                         return (mine.length ? mine : schools)
                           .filter((s) => !dayPlans.some((p) => p.school_id === s.id))
-                          .map((s) => <option key={s.id} value={s.id}>{s.name}</option>)
+                          .map((s) => <option key={s.id} value={s.id}>{schoolLabel(s.name, s.id)}</option>)
                       })()}
                     </select>
                   )}
@@ -1399,7 +1400,7 @@ export function Home() {
                   {m.text}
                 </div>
                 <div className="muted" style={{ fontSize: 11 }}>
-                  {m.school_name} · {m.by} · {m.ts.slice(5, 16).replace('T', ' ')}
+                  {schoolLabel(m.school_name, m.school_id)} · {m.by} · {m.ts.slice(5, 16).replace('T', ' ')}
                   {m.type === 'todo' && (
                     <b style={{ marginLeft: 6, color: m.due === 'today' ? 'var(--red, #c0392b)' : 'var(--violet, #2b4c9b)' }}>
                       {m.due === 'today' ? '오늘 할 일' : m.due === 'tomorrow' ? '내일 할 일' : '할 일'}

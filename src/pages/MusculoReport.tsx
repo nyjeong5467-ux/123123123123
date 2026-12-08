@@ -10,6 +10,7 @@ import { MusculoReportPrint } from '../components/MusculoReportPrint' // [105] �
 import { SymptomStatsView } from '../features/musculo/SymptomStatsView'
 import { DEFAULT_CUR_THRESH, DEFAULT_PREV_THRESH, PARTS as STAT_PARTS, type PartKey, type Worker as StatWorker } from '../features/musculo/symptomStats'
 import '../styles/musculoreport.css'
+import { registerSchools, schoolLabel } from '../lib/schoolLabel'
 
 /* ===================== 프로토타입 도메인 데이터 (문구 그대로) ===================== */
 
@@ -329,7 +330,7 @@ export function MusculoReport() {
   /* ---- 학교 목록 ---- */
   useEffect(() => {
     let alive = true
-    api<School[]>('/schools')
+    api<School[]>('/schools').then(registerSchools)
       .then((s) => {
         if (!alive) return
         const list = Array.isArray(s) ? s : []
@@ -882,7 +883,7 @@ export function MusculoReport() {
             <div className="k">사업장명 (학교)</div>
             <select className="select" value={sid} onChange={(e) => setSp({ school: e.target.value })}>
               {schools.length === 0 && <option value="">학교 없음</option>}
-              {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              {schools.map((s) => <option key={s.id} value={s.id}>{schoolLabel(s.name, s.id)}</option>)}
             </select>
           </div>
           <div className="m">

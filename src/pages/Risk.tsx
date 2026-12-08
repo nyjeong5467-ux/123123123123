@@ -19,6 +19,7 @@ import { RiskReport } from '../features/risk/RiskReport'
 import { AdhocSection, type AdhocCase } from '../features/risk/AdhocAssessment'
 import '../styles/hier.css'
 import '../styles/riskhier.css'
+import { registerSchools, schoolLabel } from '../lib/schoolLabel'
 
 const PROCESS_OPTIONS: { value: string; label: string }[] = [
   { value: 'catering', label: '급식' },
@@ -526,7 +527,7 @@ export function Risk() {
       return
     }
     let alive = true
-    api<School[]>('/schools')
+    api<School[]>('/schools').then(registerSchools)
       .then((s) => {
         if (!alive) return
         const list = Array.isArray(s) ? s : []
@@ -884,7 +885,7 @@ export function Risk() {
     <div className="page rv">
       <div className="breadcrumb">
         <Link to="/">홈</Link> / {sel
-          ? <><a onClick={() => setSel(null)} style={{ cursor: 'pointer' }}>위험성평가</a> / <b>{sel.name}</b></>
+          ? <><a onClick={() => setSel(null)} style={{ cursor: 'pointer' }}>위험성평가</a> / <b>{schoolLabel(sel.name, sel.id)}</b></>
           : <b>위험성평가</b>}
       </div>
       <div className="bar">
@@ -930,7 +931,7 @@ export function Risk() {
                     <tr key={r.school.id + r.kind + i} onClick={() => openReportRow(r)}>
                       <td>{r.date || '—'}</td>
                       <td className="c">{r.school.school_level ? <span className="pillx doing">{r.school.school_level}</span> : '—'}</td>
-                      <td><b>{r.school.name}</b></td>
+                      <td><b>{schoolLabel(r.school.name, r.school.id)}</b></td>
                       <td>{r.school.manager || '—'}</td>
                       <td className="c"><span className={'pillx ' + (r.kind === '수시' ? 'warn' : 'doing')}>{r.kind}</span></td>
                       {/* [079] 보고서명·진행은 툴팁으로 (안전점검 리스트와 동일 컬럼 구성) */}
@@ -960,7 +961,7 @@ export function Risk() {
 
           <div className="rkh-schoolhead">
             <button className="rkh-back" onClick={() => setSel(null)}><ArrowLeft size={14} /> 학교 목록</button>
-            <span className="rkh-schoolname">{sel.name}</span>
+            <span className="rkh-schoolname">{schoolLabel(sel.name, sel.id)}</span>
             <span className="rkh-schoolmgr">점검자 {sel.manager || '—'}</span>
             {/* 정기/수시 전환 버튼 — 사용자 구상안(0806): 상단 우측 버튼 + 아래 전체 폭 리스트 */}
             <div style={{ marginLeft: 'auto', display: 'flex', gap: 8 }}>
@@ -1216,7 +1217,7 @@ export function Risk() {
 
       {open && sel && (
         <Modal
-          title={`위험성평가 생성 · ${sel.name}`}
+          title={`위험성평가 생성 · ${schoolLabel(sel.name, sel.id)}`}
           onClose={() => { if (!busy) setOpen(false) }}
           footer={(
             <>

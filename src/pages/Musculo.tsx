@@ -15,6 +15,7 @@ import { useAffiliationScope } from '../lib/affiliationScope'
 import { hasMusDraft } from '../lib/musDraft'
 import '../styles/hier.css'
 import '../styles/musculohier.css'
+import { registerSchools, schoolLabel } from '../lib/schoolLabel'
 
 // 증상조사표 검수(GET /musculo/{surveyId}/sheets → confirm)
 type PartAns = { duration?: number | null; intensity?: number | null; frequency?: number | null }
@@ -316,7 +317,7 @@ export function Musculo() {
       return
     }
     let alive = true
-    api<School[]>('/schools')
+    api<School[]>('/schools').then(registerSchools)
       .then((s) => {
         if (!alive) return
         setSchools(Array.isArray(s) ? s : [])
@@ -646,7 +647,7 @@ export function Musculo() {
     <div className="page rv">
       <div className="breadcrumb">
         <Link to="/">홈</Link> / {sel
-          ? <><a onClick={backToList} style={{ cursor: 'pointer' }}>근골격계 부담작업</a> / <b>{sel.name}</b></>
+          ? <><a onClick={backToList} style={{ cursor: 'pointer' }}>근골격계 부담작업</a> / <b>{schoolLabel(sel.name, sel.id)}</b></>
           : <b>근골격계 부담작업</b>}
       </div>
       <div className="bar">
@@ -719,7 +720,7 @@ export function Musculo() {
                     <tr key={r.sv.id} onClick={() => { /* [087] 행 클릭 = 보고서 작성 화면 직행 (안전점검 [080]과 동일 원칙 — 초안 자동 복원) */ nav(`/musculo/report?school=${r.school.id}`) }} style={{ cursor: 'pointer' }}>
                       <td>{(r.sv.created_at ?? '').slice(0, 10) || '—'}</td>
                       <td className="c">{r.school.school_level ? <span className="pillx doing">{r.school.school_level}</span> : '—'}</td>
-                      <td><b>{r.school.name}</b></td>
+                      <td><b>{schoolLabel(r.school.name, r.school.id)}</b></td>
                       <td className="muh-mgr">{r.school.manager || '—'}</td>
                       <td className="c"><span className={'pillx ' + (r.sv.category === 'adhoc' ? 'warn' : 'doing')}>{r.sv.category === 'adhoc' ? '수시' : '정기'}</span></td>
                       <td className="c"><span className={'pillx ' + st[1]} title={tip}>{st[0]}</span></td>
@@ -748,7 +749,7 @@ export function Musculo() {
         <>
           <div className="muh-schoolhead">
             <button className="muh-back" onClick={backToList}><ArrowLeft size={14} /> 학교 목록</button>
-            <span className="muh-schoolname">{sel.name}</span>
+            <span className="muh-schoolname">{schoolLabel(sel.name, sel.id)}</span>
             <span className="muh-schoolmgr">점검자 {sel.manager || '—'}</span>
             <div className="muh-sp" />
             {/* [084] 구 보고서 작성 ghost 링크 제거 — 상단 바의 btn-primary 버튼으로 이동 */}
@@ -795,7 +796,7 @@ export function Musculo() {
                         return (
                           <tr key={s.id} onClick={() => { setStats(null); setSurveyId(s.id) }} style={{ cursor: 'pointer' }}>
                             <td>{(s.created_at ?? '').slice(0, 10) || '—'}</td>
-                            <td><b>{sel.name}</b></td>
+                            <td><b>{schoolLabel(sel.name, sel.id)}</b></td>
                             <td>{sel.manager || '—'}</td>
                             <td className="c"><span className={'pillx ' + (s.category === 'adhoc' ? 'warn' : 'doing')}>{s.category === 'adhoc' ? '수시' : '정기'}</span></td>
                             <td className="c"><span className={'pillx ' + st[1]} title={tip}>{st[0]}</span></td>

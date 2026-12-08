@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, Camera, Download, School as SchoolIcon } from 'lucide-react'
 import { api, getToken } from '../lib/api'
+import { registerSchools } from '../lib/schoolLabel'
 
 type School = { id: string; name: string; manager?: string; school_level?: string }
 type Photo = { ref: string; name: string; ts?: string; by?: string; cid?: string; hz?: string[] }
@@ -97,7 +98,7 @@ export function MusculoPhotos() {
   useEffect(() => {
     let alive = true
     Promise.all([
-      api<School[]>('/schools').catch(() => [] as School[]),
+      api<School[]>('/schools').then(registerSchools).catch(() => [] as School[]),
       api<{ doc: PhotoDoc }>(`/ops/docs/${DOC_KEY}`).catch(() => ({ doc: {} as PhotoDoc })),
     ]).then(([s, d]) => {
       if (!alive) return

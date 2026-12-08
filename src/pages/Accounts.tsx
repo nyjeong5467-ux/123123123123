@@ -8,6 +8,7 @@ import { AFFILIATIONS, isAffiliation } from '../lib/affiliations'
 import { Modal } from '../components/Modal'
 import { InfoTip } from '../components/InfoTip'
 import '../styles/accounts.css'
+import { registerSchools } from '../lib/schoolLabel'
 
 type Account = {
   id: string
@@ -368,7 +369,7 @@ export function Accounts({ embedded = false }: { embedded?: boolean } = {}) {
     setOffErr(''); setOffFrom(''); setOffTo(''); setOffDelete(true); setOffCounts({})
     setOffOpen(true)
     try {
-      const schools = await api<Array<{ manager?: string }>>('/schools')
+      const schools = await api<Array<{ manager?: string }>>('/schools').then(registerSchools)
       const counts: Record<string, number> = {}
       for (const s of schools) {
         const m = (s.manager || '').trim()

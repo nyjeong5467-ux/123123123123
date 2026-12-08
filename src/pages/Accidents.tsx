@@ -29,6 +29,7 @@ import { useTableQuery, type FilterDef } from '../lib/useTableQuery'
 import { Pagination, SortableTh } from '../components/table'
 import { ACC_TYPES, JOBS, accTypeOf, jobOf, dedupeStories, groupByIssue, scoreRelevance, withinRetention, type RelevanceTag, type StoryRef } from '../lib/accidentRelevance'
 import '../styles/accidents.css'
+import { registerSchools, schoolLabel } from '../lib/schoolLabel'
 
 type Kind = 'accident' | 'disease'
 type School = { id: string; name: string }
@@ -191,7 +192,7 @@ function AccRegisterModal({
         <span>학교</span>
         <select className="select" value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
           {schools.length === 0 && <option value="">학교 없음</option>}
-          {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          {schools.map((s) => <option key={s.id} value={s.id}>{schoolLabel(s.name, s.id)}</option>)}
         </select>
       </label>
 
@@ -349,7 +350,7 @@ export function Accidents() {
   // 등록 폼용 학교 목록
   useEffect(() => {
     let alive = true
-    api<School[]>('/schools')
+    api<School[]>('/schools').then(registerSchools)
       .then((s) => { if (alive) setSchools(Array.isArray(s) ? s : []) })
       .catch(() => { if (alive) setSchools([]) })
     return () => { alive = false }
@@ -540,7 +541,7 @@ export function Accidents() {
           <div className="acc-banner-txt">
             {isLinked(banner) ? (
               <>
-                <b>{banner.school_name}</b> {KIND_LABEL[banner.kind]} 재해의 <b>{TARGET_LABEL[banner.kind]}</b>가 생성되었습니다.
+                <b>{schoolLabel(banner.school_name, banner.school_id)}</b> {KIND_LABEL[banner.kind]} 재해의 <b>{TARGET_LABEL[banner.kind]}</b>가 생성되었습니다.
                 {' '}
                 <Link to={TARGET_PATH[banner.kind]} className="acc-banner-go">
                   {banner.kind === 'accident' ? '위험성평가로 이동' : '근골격계 조사로 이동'} <ArrowRight size={13} />
@@ -548,7 +549,7 @@ export function Accidents() {
               </>
             ) : (
               <>
-                <b>{banner.school_name}</b> {KIND_LABEL[banner.kind]} 재해가 등록되었습니다.
+                <b>{schoolLabel(banner.school_name, banner.school_id)}</b> {KIND_LABEL[banner.kind]} 재해가 등록되었습니다.
                 {' '}<b>{TARGET_LABEL[banner.kind]}</b>를 생성하세요.
               </>
             )}
