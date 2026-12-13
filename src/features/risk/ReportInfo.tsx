@@ -15,6 +15,7 @@ export type ReportInfoData = {
   period: string // 평가 기간
   assessors: string // 평가자
   acc_years: AccYearRow[] // 재해발생 현황 (최근 3년)
+  eval_kind?: 'initial' // [225] 최초 위험성평가(신설 학교) — 없으면 정기. 작성 내용은 같고 보고서 이름만 다르다
   auto_rev?: number // [194] 평가 연도 기준 자동값(평가 기간·작성 연월·재해 연도) 맞춤 적용 표시 — 1회만 맞추고 이후엔 수정값 존중
 }
 
@@ -213,3 +214,6 @@ function FragmentRow(p: { label: string; value: string; placeholder: string; onC
     </>
   )
 }
+
+/** [225] 보고서 종류 이름 — 최초(신설 학교) / 정기 */
+export const evalKindLabel = (v?: { eval_kind?: string } | null) => (v?.eval_kind === 'initial' ? '최초' : '정기')

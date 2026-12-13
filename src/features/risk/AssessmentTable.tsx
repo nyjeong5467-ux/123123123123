@@ -268,6 +268,7 @@ export function AssessmentTable(p: {
   msg: string
   onNext?: () => void // 다음 탭으로 이동 (하단 우측 버튼)
   inspector?: string // [211] 학교 담당 점검자 — 3-3 '교육' 칸 기본값
+  evalKind?: '최초' | '정기' // [225] 보고서 종류(최초 위험성평가면 표 이름이 [최초평가])
   schoolLevel?: string // [215] 학교급(초·중·고) — 표준 조건 항목(초등학교용 차량 등)
 }) {
   const { part } = p
@@ -447,7 +448,7 @@ export function AssessmentTable(p: {
       {/* ── 3-2 위험성평가표 ── */}
       <div style={SEC}>
         <div style={SEC_H}>
-          [정기평가] 위험성평가표
+          [{p.evalKind ?? '정기'}평가] 위험성평가표
           <span style={HINT}>2026 위험성평가 표준이 채워져 있습니다(기계·기구·화학물질 항목은 학교 대장에 맞춰) — 학교 상황에 맞게 수정·삭제하고, 행 추가로 세부작업을 더 넣으세요</span>
           {highRows.length > 0 && (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11.5, fontWeight: 800, color: 'var(--amber-ink)', background: 'var(--amber-soft)', borderRadius: 999, padding: '3px 10px' }}>

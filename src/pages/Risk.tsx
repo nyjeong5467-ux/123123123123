@@ -13,7 +13,7 @@ import { useAffiliationScope } from '../lib/affiliationScope'
 import { DeptHazardInfo, type DeptInfoDoc } from '../features/risk/DeptHazardInfo'
 import { HearingSurvey, type HearingDoc } from '../features/risk/HearingSurvey'
 import { AssessmentTable, type AssessDoc, type BehaviorDoc, type StateDoc } from '../features/risk/AssessmentTable'
-import { ReportInfo, type ReportInfoData } from '../features/risk/ReportInfo'
+import { ReportInfo, emptyReportInfo, type ReportInfoData } from '../features/risk/ReportInfo'
 import { Participants, type ParticipantRow } from '../features/risk/Participants'
 import { RiskReport } from '../features/risk/RiskReport'
 import { AdhocSection, type AdhocCase } from '../features/risk/AdhocAssessment'
@@ -196,6 +196,15 @@ type SurveyData = {
   participants?: ParticipantRow[]
   // 수시 위험성평가 케이스 (사고성 산재 연동 — AdhocAssessment)
   adhoc_cases?: AdhocCase[]
+  // [225] 최초 위험성평가(신설 학교, 학교당 1회) — 정기와 같은 ①~⑤ 내용을 따로 보관
+  initial?: Partial<SurveyData>
+}
+// [225] 최초 위험성평가에 담는 ①~⑤ 섹션
+const REPORT_KEYS = ['report_info', 'dept_info', 'hearing', 'assess', 'reduce_behavior', 'reduce_state', 'participants'] as const
+function pickReport(d: Partial<SurveyData>): Partial<SurveyData> {
+  const out: Partial<SurveyData> = {}
+  for (const k of REPORT_KEYS) if (d[k] !== undefined) (out as Record<string, unknown>)[k] = d[k]
+  return out
 }
 // 구 6탭(안전·보건/의견청취/자료/위험요인/순회/기계·기구)은 보고서 체계 개편으로 제거 — 0806
 type SurveyTabKey = 'info' | 'dept' | 'hearing' | 'assess' | 'participants'
@@ -237,7 +246,7 @@ function mergeSurvey(sections: Partial<SurveyData>): SurveyData {
 // ===== 1단계(개편 0807): 작성된 보고서 리스트 — 정기 보고서(문서) + 수시 케이스 =====
 type RiskReportRow = {
   school: School
-  kind: '정기' | '수시'
+  kind: '정기' | '수시' | '최초'
   title: string
   statusLabel: string
   statusCls: string
@@ -272,6 +281,7 @@ const RISK_REPORT_QUERY: TableQueryConfig<RiskReportRow> = {
     label: '구분',
     options: [
       { value: '정기', label: '정기' },
+      { value: '최초', label: '최초' },
       { value: '수시', label: '수시' },
     ],
     accessor: (r) => r.kind,
@@ -389,6 +399,18 @@ export function Risk() {
           date: (doc.updated || '').slice(0, 10),
         })
       }
+      // [225] 최초 위험성평가(신설 학교 1회)
+      if (doc.d.initial) {
+        const im = regularSummary(mergeSurvey(doc.d.initial))
+        if (im.started) out.push({
+          school: s, kind: '최초',
+          title: '최초 위험성평가 결과보고서',
+          statusLabel: im.okCnt === 5 ? '작성 완료' : '작성중',
+          statusCls: im.okCnt === 5 ? 'ok' : 'doing',
+          progress: `섹션 ${im.okCnt}/5` + (im.high > 0 ? ` · 8점 이상 ${im.high}건` : ''),
+          date: (doc.updated || '').slice(0, 10),
+        })
+      }
       for (const c of doc.d.adhoc_cases ?? []) {
         const doneCnt = [c.invest.done, c.prevent.done, c.assess.done, c.edu.done].filter(Boolean).length
         out.push({
@@ -416,7 +438,7 @@ export function Risk() {
         key: r.school.id + r.kind + r.title,
         school: r.school.name,
         detail: `${r.kind} · ${r.progress}`,
-        onResume: () => { openSchool(r.school); if (r.kind === '수시') setCtxTab('adhoc') },
+        onResume: () => { openSchool(r.school); if (r.kind === '수시') setCtxTab('adhoc'); if (r.kind === '최초') setCtxTab('initial') },
       })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [reportRows, myIds],
@@ -449,7 +471,7 @@ export function Risk() {
   const [ctxReport, setCtxReport] = useState<{ d: SurveyData; updated: string } | null>(null)
   const [ctxBusy, setCtxBusy] = useState(false)
   // 정기/수시 전환 탭 + 미착수 사고 배지용 산재 목록
-  const [ctxTab, setCtxTab] = useState<'regular' | 'adhoc'>('regular')
+  const [ctxTab, setCtxTab] = useState<'regular' | 'adhoc' | 'initial'>('regular')
   const [ctxAccidents, setCtxAccidents] = useState<{ id: string }[]>([])
   // [081] 리스트 행 클릭 → 작성 화면 직행용: 수시 케이스 자동 열기 id + 학교 변경 시 편집모드 해제 스킵 플래그
   const [adhocOpenId, setAdhocOpenId] = useState('')
@@ -475,7 +497,7 @@ export function Risk() {
     try {
       await api('/risk/survey', { method: 'PUT', body: JSON.stringify({ school_id: sel.id, sections: ctxReport.d }) })
       // 조사표 탭이 같은 학교를 이미 로드해 뒀다면 최신 문서로 동기화
-      if (surveyLoadedSid.current === sel.id) setSurvey(ctxReport.d)
+      if (surveyLoadedSid.current === sel.id + ':regular') setSurvey(ctxReport.d)
       // 첫 화면 보고서 리스트·세션 캐시에도 저장분 반영 [073]
       const entry = { d: ctxReport.d, updated: new Date().toISOString() }
       setDocMap((m) => ({ ...m, [sel.id]: entry }))
@@ -512,6 +534,9 @@ export function Risk() {
   const [surveyErr, setSurveyErr] = useState('')
   const [surveyBusy, setSurveyBusy] = useState(false)
   const surveyLoadedSid = useRef('') // GET 이 반영된 학교 id (재진입 시 편집 내용 보존)
+  // [225] 지금 작성 중인 보고서 — 정기 / 최초(신설 학교 1회, 문서의 initial 묶음). 불러온 학교·종류 키: `${sid}:${kind}`
+  const editKind: 'regular' | 'initial' = ctxTab === 'initial' ? 'initial' : 'regular'
+  const fullDocRef = useRef<SurveyData | null>(null) // 최초 작성 중일 때 문서 전체(정기·수시 보존용)
 
   // 학교 목록 로드 — 세션 캐시 적중 시 재조회 없이 복원 [073]
   useEffect(() => {
@@ -577,7 +602,8 @@ export function Risk() {
   // 조사표 탭 활성 + 학교 변경 시 백엔드에서 조사표 로드 (GET /risk/survey)
   useEffect(() => {
     if (!regularEdit || !sid) return
-    if (surveyLoadedSid.current === sid) return // 같은 학교면 재조회하지 않아 편집 내용 보존
+    const key = `${sid}:${editKind}`
+    if (surveyLoadedSid.current === key) return // 같은 학교·같은 보고서면 재조회하지 않아 편집 내용 보존
     let alive = true
     setSurveyLoading(true)
     setSurveyErr('')
@@ -585,8 +611,10 @@ export function Risk() {
     api<SurveyGetResp>(`/risk/survey?school_id=${sid}`)
       .then((r) => {
         if (!alive) return
-        setSurvey(mergeSurvey(r.sections ?? {}))
-        surveyLoadedSid.current = sid
+        const full = mergeSurvey(r.sections ?? {})
+        fullDocRef.current = full
+        setSurvey(editKind === 'initial' ? mergeSurvey(full.initial ?? {}) : full)
+        surveyLoadedSid.current = key
         setSurveyLoading(false)
       })
       .catch((e) => {
@@ -595,7 +623,7 @@ export function Risk() {
         setSurveyLoading(false)
       })
     return () => { alive = false }
-  }, [sid, regularEdit])
+  }, [sid, regularEdit, editKind])
 
   async function seedMaster() {
     if (busy) return
@@ -682,6 +710,7 @@ export function Risk() {
     } else {
       directEditRef.current = true
       openSchool(r.school)
+      if (r.kind === '최초') setCtxTab('initial')
       setRegularEdit(true)
     }
   }
@@ -787,14 +816,21 @@ export function Risk() {
     setSurveyErr('')
     setSurveyMsg('')
     try {
+      // [225] 최초 작성 중이면 문서 전체(정기·수시)는 그대로 두고 initial 묶음만 바꾼다. 정기 저장 때는 최신 initial 을 유지
+      const latest = (sel?.id === sid ? ctxReport?.d : null) ?? fullDocRef.current
+      const sections: SurveyData = editKind === 'initial'
+        ? { ...(latest ?? emptySurvey()), initial: pickReport(survey) }
+        : { ...survey, ...(latest?.initial ? { initial: latest.initial } : {}) }
       const r = await api<SurveyPutResp>('/risk/survey', {
         method: 'PUT',
-        body: JSON.stringify({ school_id: sid, sections: survey }),
+        body: JSON.stringify({ school_id: sid, sections }),
       })
-      surveyLoadedSid.current = sid
+      surveyLoadedSid.current = `${sid}:${editKind}`
+      fullDocRef.current = sections
       // 첫 화면 보고서 리스트·세션 캐시에도 저장분 반영 [073]
-      const entry = { d: survey, updated: r.updated_at || new Date().toISOString() }
+      const entry = { d: sections, updated: r.updated_at || new Date().toISOString() }
       setDocMap((m) => ({ ...m, [sid]: entry }))
+      if (sel?.id === sid) setCtxReport({ d: sections, updated: entry.updated }) // [225] 보고서 개요(리스트)에도 바로 반영
       if (riskDocSession) riskDocSession.map = { ...riskDocSession.map, [sid]: entry }
       const when = r.updated_at ? r.updated_at.replace('T', ' ').slice(0, 16) : ''
       setSurveyMsg(when ? `저장되었습니다. · ${when}` : '저장되었습니다.')
@@ -983,12 +1019,23 @@ export function Risk() {
                   </span>
                 )}
               </button>
+              {/* [225] 최초 위험성평가 — 학교가 처음 신설됐을 때만, 학교당 1회 */}
+              <button
+                className={'btn ' + (ctxTab === 'initial' ? 'btn-primary' : 'btn-ghost')}
+                onClick={() => { setCtxTab('initial'); setRegularEdit(false); setAdhocOpenId('') }}
+                title="학교가 처음 신설됐을 때 한 번만 작성합니다"
+              >
+                최초 위험성평가
+                {ctxReport?.d.initial && <span style={{ marginLeft: 6, fontSize: 10.5, fontWeight: 800, background: 'var(--ok-soft)', color: 'var(--ok-ink)', borderRadius: 999, padding: '2px 8px' }}>작성됨</span>}
+              </button>
             </div>
           </div>
 
           {/* ── 선택된 유형의 리스트를 전체 폭으로 표시 (편집 모드 시 카드 대신 아래 편집기 렌더) ── */}
-          {ctxTab === 'regular' && !regularEdit && (() => {
-            const d = ctxReport?.d
+          {(ctxTab === 'regular' || ctxTab === 'initial') && !regularEdit && (() => {
+            // [225] 정기(연도별 1부) / 최초(신설 학교, 학교당 1회) — 같은 카드, 최초는 문서의 initial 묶음
+            const isInit = ctxTab === 'initial'
+            const d = ctxReport ? (isInit ? (ctxReport.d.initial ? mergeSurvey(ctxReport.d.initial) : undefined) : ctxReport.d) : undefined
             const deptDone = d?.dept_info ? Object.values(d.dept_info).filter((x) => x.etc.reviewed).length : 0
             const hearAll = d?.hearing ? Object.values(d.hearing) : []
             const hearDone = hearAll.filter((h) => h.done).length
@@ -1000,7 +1047,6 @@ export function Risk() {
             const chip = (ok: boolean, label: string) => (
               <span className={'pillx ' + (ok ? 'ok' : 'todo')} key={label}>{label}</span>
             )
-            // 섹션 완성 여부 → 보고서 상태 (미작성 / 작성 중 / 작성 완료)
             const secOk = [
               !!d?.report_info,
               deptDone >= 5,
@@ -1010,12 +1056,20 @@ export function Risk() {
             ]
             const okCnt = secOk.filter(Boolean).length
             const status: [string, string] = !started ? ['미작성', 'todo'] : okCnt === 5 ? ['작성 완료', 'ok'] : ['작성중', 'doing']
+            const openEdit = () => {
+              if (isInit && !started && !window.confirm('최초 위험성평가는 학교가 처음 신설됐을 때 한 번만 작성합니다.\n이 학교의 최초 위험성평가를 작성할까요?')) return
+              setSid(sel.id); setRegularEdit(true)
+            }
             return (
               <div className="ledger" style={{ marginBottom: 0 }}>
                 <div className="lh">
-                  <h2><ClipboardCheck size={18} /> 위험성평가 보고서 리스트<InfoTip>해가 바뀌면 새 연도의 보고서 행이 추가되고, 지난 연도 보고서는 이 리스트에 쌓입니다 (작년 작성분은 새 보고서에 자동 프리필).</InfoTip></h2>
+                  <h2><ClipboardCheck size={18} /> {isInit ? '최초 위험성평가 보고서' : '정기 위험성평가 보고서'}
+                    <InfoTip>{isInit
+                      ? '최초 위험성평가는 학교가 처음 신설됐을 때 한 번만 작성합니다. 작성 내용(학교 현황~참여자 명단)은 정기 위험성평가와 같고, 이후 정기 위험성평가는 최초평가일부터 1년 안에 실시합니다.'
+                      : '해가 바뀌면 새 연도의 보고서 행이 추가되고, 지난 연도 보고서는 이 리스트에 쌓입니다 (작년 작성분은 새 보고서에 자동 프리필).'}</InfoTip>
+                  </h2>
                   <div className="sp" />
-                  <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--muted)' }}>연 1회 정기 실시 · 연도별 1부</span>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--muted)' }}>{isInit ? '신설 학교만 · 학교당 1회' : '연 1회 정기 실시 · 연도별 1부'}</span>
                 </div>
                 <div className="twrap">
                   <table className="tbl">
@@ -1029,8 +1083,8 @@ export function Risk() {
                       </tr>
                     </thead>
                     <tbody>
-                      <tr onClick={() => { setSid(sel.id); setRegularEdit(true) }} style={{ cursor: 'pointer' }}>
-                        <td><b>{year}년 정기 위험성평가 결과보고서</b></td>
+                      <tr onClick={openEdit} style={{ cursor: 'pointer' }}>
+                        <td><b>{isInit ? '최초 위험성평가 결과보고서' : `${year}년 정기 위험성평가 결과보고서`}</b>{isInit && started && <span className="muted" style={{ marginLeft: 6, fontSize: 11.5 }}>{year}년</span>}</td>
                         <td>
                           <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
                             {chip(secOk[0], '① 학교 현황')}
@@ -1045,7 +1099,7 @@ export function Risk() {
                         <td>{started && ctxReport?.updated ? ctxReport.updated.slice(0, 10) : '—'}</td>
                         <td className="c" onClick={(e) => e.stopPropagation()}>
                           <div style={{ display: 'flex', gap: 6, justifyContent: 'center' }}>
-                            <button className="btn btn-ghost" style={{ fontSize: 12 }} onClick={() => { setSid(sel.id); setRegularEdit(true) }}>
+                            <button className="btn btn-ghost" style={{ fontSize: 12 }} onClick={openEdit}>
                               {started ? '이어서 작성' : '작성'}
                             </button>
                             {started && (
@@ -1054,7 +1108,7 @@ export function Risk() {
                                 style={{ fontSize: 12 }}
                                 onClick={() => {
                                   setSid(sel.id)
-                                  if (d) { setSurvey(d); surveyLoadedSid.current = sel.id }
+                                  if (d && ctxReport) { setSurvey(d); fullDocRef.current = ctxReport.d; surveyLoadedSid.current = `${sel.id}:${isInit ? 'initial' : 'regular'}` }
                                   setReportOpen(true)
                                 }}
                               >
@@ -1086,11 +1140,12 @@ export function Risk() {
         </>
       )}
 
-      {sel && ctxTab === 'regular' && regularEdit && (
+      {sel && (ctxTab === 'regular' || ctxTab === 'initial') && regularEdit && (
         <div className="ledger">
           <div className="lh">
             <button className="rkh-back" onClick={() => setRegularEdit(false)}><ArrowLeft size={14} /> 보고서 개요</button>
-            <h2 style={{ marginLeft: 8 }}><ClipboardCheck size={18} /> 정기 위험성평가 결과보고서 작성</h2>
+            <h2 style={{ marginLeft: 8 }}><ClipboardCheck size={18} /> {editKind === 'initial' ? '최초' : '정기'} 위험성평가 결과보고서 작성</h2>
+            {editKind === 'initial' && <span className="pillx warn" style={{ marginLeft: 8 }}>신설 학교 · 1회</span>}
             {/* [077] 상단 임시저장 — 어느 탭에서든 현재 작성 내용을 보고서 문서에 저장 (하단 저장과 동일 동작) */}
             <button className="btn" style={{ marginLeft: 14 }} onClick={saveSurvey} disabled={!sid || surveyBusy}>
               {surveyBusy ? '저장 중…' : '임시저장'}
@@ -1190,6 +1245,7 @@ export function Risk() {
                 onNext={() => { setSurveyTab('participants'); setSurveyMsg('') }}
                 inspector={sel?.manager ?? ''}
                 schoolLevel={sel?.school_level ?? ''}
+                evalKind={editKind === 'initial' ? '최초' : '정기'}
               />
             )}
 
@@ -1205,7 +1261,8 @@ export function Risk() {
           sid={sid} // [104] 대장 결재선 → 표지 결재란
           schoolName={schools.find((s) => s.id === sid)?.name ?? '학교'}
           data={{
-            report_info: survey.report_info,
+            // [225] 최초 위험성평가면 표지·평가표 제목이 '최초'
+            report_info: survey.report_info ? { ...survey.report_info, eval_kind: editKind === 'initial' ? 'initial' : undefined } : (editKind === 'initial' ? { ...emptyReportInfo(), eval_kind: 'initial' } : undefined),
             dept_info: survey.dept_info,
             assess: survey.assess,
             reduce_behavior: survey.reduce_behavior,

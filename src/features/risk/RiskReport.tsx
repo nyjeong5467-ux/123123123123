@@ -9,7 +9,7 @@ import { CONTRACTOR_TYPES } from './DeptHazardInfo'
 import type { AssessDoc, BehaviorDoc, StateDoc } from './AssessmentTable'
 import { riskLabel } from './AssessmentTable'
 import type { ReportInfoData } from './ReportInfo'
-import { emptyReportInfo } from './ReportInfo'
+import { emptyReportInfo, evalKindLabel } from './ReportInfo'
 import type { ParticipantRow } from './Participants'
 import '../../styles/riskreport.css'
 import { type ApprovalStep, defaultApproval, fetchApproval } from '../../lib/approval' // [118]
@@ -53,7 +53,7 @@ export function RiskReport(p: { schoolName: string; data: ReportData; onClose: (
   return createPortal(
     <div className="rr-overlay">
       <div className="rr-toolbar">
-        <b>정기 위험성평가 결과보고서 — 인쇄 미리보기</b>
+        <b>{evalKindLabel(info)} 위험성평가 결과보고서 — 인쇄 미리보기</b>
         <span style={{ fontSize: 12, opacity: 0.75 }}>인쇄 대화상자에서 "PDF로 저장"을 선택하면 보고서 파일이 만들어집니다 (배경 그래픽 인쇄 켜기 권장)</span>
         <span className="sp" />
         <button className="print" onClick={() => window.print()}><Printer size={14} style={{ verticalAlign: -2 }} /> 인쇄 / PDF 저장</button>
@@ -70,7 +70,7 @@ export function RiskReport(p: { schoolName: string; data: ReportData; onClose: (
         </table>
         <div className="school">{p.schoolName}</div>
         <div><span className="year">{year}</span></div>
-        <div className="title">정기 위험성평가<br />결과보고서</div>
+        <div className="title">{evalKindLabel(info)} 위험성평가<br />결과보고서</div>
         <div className="ym">{ym}</div>
         <div className="wave" />
       </div>
@@ -298,7 +298,7 @@ export function RiskReport(p: { schoolName: string; data: ReportData; onClose: (
       </div>
       {assessParts.map(([k, label]) => (
         <div className="rr-page" key={k}>
-          <div className="rr-h2" style={{ marginTop: 0 }}>[정기평가] 위험성평가 <span className="note">공정명: {label}</span></div>
+          <div className="rr-h2" style={{ marginTop: 0 }}>[{evalKindLabel(info)}평가] 위험성평가 <span className="note">공정명: {label}</span></div>
           <table className="rr-tbl">
             <thead>
               <tr>

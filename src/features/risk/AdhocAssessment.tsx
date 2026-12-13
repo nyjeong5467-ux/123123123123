@@ -170,7 +170,7 @@ export function AdhocSection(p: {
   return (
     <div className="ledger" style={{ marginBottom: 0 }}>
       <div className="lh">
-        <h2><Siren size={17} /> 수시 위험성평가 <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--muted)', marginLeft: 6 }}>사고성 산업재해 발생 시 실시</span></h2>
+        <h2><Siren size={17} /> 수시 위험성평가 보고서 <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--muted)', marginLeft: 6 }}>사고성 산업재해 발생 시 실시</span></h2>
         {pendingAccidents.length > 0 && (
           <span style={{ marginLeft: 8, fontSize: 11, fontWeight: 800, background: 'var(--red-soft)', color: 'var(--red-ink)', borderRadius: 999, padding: '3px 10px' }}>
             미착수 {pendingAccidents.length}건
