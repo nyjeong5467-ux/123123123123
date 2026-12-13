@@ -31,7 +31,8 @@ export const DEPT_PARTS: [string, string][] = [
   ['catering', '급식'], ['facility', '시설'], ['cleaning', '미화'], ['commute', '통학'], ['night_duty', '당직'],
 ]
 const PERMIT_TYPES = ['고소작업', '정전작업', '밀폐공간']
-const CONTRACTOR_TYPES = ['생산', '청소', '경비', '포장']
+// [213] 도급 작업종류 — 학교 공정(급식·시설·미화·통학·당직)으로 (구: 생산·청소·경비·포장)
+export const CONTRACTOR_TYPES = ['급식', '시설', '미화', '통학', '당직']
 const VULNERABLE_TYPES = ['60세 이상의 장년근로자', '장애근로자', '위험 질병 유소견자']
 
 export function emptyDeptEtc(): DeptEtc {
@@ -401,7 +402,7 @@ export function DeptHazardInfo(p: {
                     <input type="checkbox" checked={cur.etc.contractor_types.includes(v)} onChange={() => patchEtc({ contractor_types: toggleIn(cur.etc.contractor_types, v) })} /> {v}
                   </label>
                 ))}
-                <label style={CHECK}>기타 <input className="input" style={{ width: 120 }} value={cur.etc.contractor_etc} placeholder="예) 통학"
+                <label style={CHECK}>기타 <input className="input" style={{ width: 120 }} value={cur.etc.contractor_etc} placeholder="예) 방역"
                   onChange={(e) => patchEtc({ contractor_etc: e.target.value })} /></label>
               </div>
             )}

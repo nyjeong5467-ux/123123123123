@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Printer, X } from 'lucide-react'
 import type { DeptInfoDoc, DeptInfo } from './DeptHazardInfo'
+import { CONTRACTOR_TYPES } from './DeptHazardInfo'
 import type { AssessDoc, BehaviorDoc, StateDoc } from './AssessmentTable'
 import { riskLabel } from './AssessmentTable'
 import type { ReportInfoData } from './ReportInfo'
@@ -486,7 +487,7 @@ function DeptInfoPage(p: { label: string; info: DeptInfo }) {
               &nbsp;- 작업종류 : {['고소작업', '정전작업', '밀폐공간'].map((t) => `${bx(info.etc.permit_types.includes(t))} ${t}`).join('  ')}<br /><br />
               ▶ 도급업체 유무 및 종류<br />
               &nbsp;- 해당유무 : {bx(info.etc.contractor)} 해당&ensp;{bx(!info.etc.contractor)} 해당없음<br />
-              &nbsp;- 작업종류 : {['생산', '청소', '경비', '포장'].map((t) => `${bx(info.etc.contractor_types.includes(t))} ${t}`).join('  ')}
+              &nbsp;- 작업종류 : {CONTRACTOR_TYPES.map((t) => `${bx(info.etc.contractor_types.includes(t))} ${t}`).join('  ')}
               {info.etc.contractor_etc && <> &nbsp;기타: ({info.etc.contractor_etc})</>}<br /><br />
               ▶ 취약계층 근로자 유무 및 현황<br />
               &nbsp;- 해당유무 : {bx(info.etc.vulnerable)} 해당&ensp;{bx(!info.etc.vulnerable)} 해당없음<br />
