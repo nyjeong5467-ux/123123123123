@@ -29,3 +29,80 @@
 .at-bulk-sep { width: 1px; height: 18px; background: var(--line); margin: 0 6px; }
 .at-bulk-h { order: -1; margin-right: auto; color: var(--muted); font-size: 11.5px; }
 .at-bulk-f { display: inline-flex; align-items: center; gap: 8px; }
+/* [216] 이 학교에서 빠진 표준 항목(주황색 조건 미충족) — 이유와 함께, 눌러서 추가 */
+.at-skip { margin-top: 12px; border: 1px solid color-mix(in srgb, var(--amber-ink) 30%, var(--line)); border-radius: 10px; background: color-mix(in srgb, var(--amber-soft) 45%, var(--card)); padding: 10px 12px; }
+.at-skip-h { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; font-size: 12px; }
+.at-skip-h b { font-weight: 800; color: var(--amber-ink); }
+.at-skip-h span { color: var(--muted); font-size: 11.5px; }
+.at-skip-h .btn { margin-left: auto; height: 28px; font-size: 12px; padding: 0 12px; }
+.at-skip table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.at-skip td { padding: 6px 8px; border-top: 1px solid var(--line); vertical-align: middle; color: var(--ink); }
+.at-skip td.t { width: 120px; font-weight: 700; color: var(--ink-2); }
+.at-skip td.r { width: 340px; color: var(--amber-ink); font-weight: 600; }
+.at-skip td.a { width: 76px; text-align: right; }
+.at-skip td.a button { display: inline-flex; align-items: center; gap: 3px; border: 1px solid var(--line); background: var(--card); border-radius: 999px; padding: 3px 10px; font: inherit; font-size: 11.5px; font-weight: 700; color: var(--ink-2); cursor: pointer; }
+.at-skip td.a button:hover { border-color: var(--violet); color: var(--violet); }
+/* [217] 작성 사례 추천 */
+.at-sug { display: flex; margin: 6px auto 0; border: 1px solid var(--line); background: var(--card); border-radius: 6px; padding: 3px; color: var(--amber-ink); cursor: pointer; }
+.at-sug:hover { border-color: var(--amber-ink); background: var(--amber-soft); }
+.as-wrap { display: grid; gap: 10px; font-size: 13px; }
+.as-q { background: var(--card-2); border-radius: 8px; padding: 8px 12px; line-height: 1.5; }
+.as-q span { display: block; font-size: 11px; color: var(--muted); font-weight: 700; margin-bottom: 2px; }
+.as-cap { font-size: 11.5px; color: var(--muted); font-weight: 700; }
+.as-empty { text-align: center; color: var(--muted); padding: 24px 0; font-size: 12.5px; }
+.as-list { display: grid; gap: 4px; }
+.as-item { display: flex; align-items: center; gap: 10px; text-align: left; border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 12.5px; color: var(--ink); cursor: pointer; }
+.as-item.on { border-color: var(--violet); background: var(--violet-soft); }
+.as-item .tx { flex: 1; min-width: 0; }
+.as-item .n, .as-row .n { flex: none; font-size: 11px; font-weight: 800; color: var(--amber-ink); }
+.as-detail { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.as-sec { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; max-height: 320px; overflow-y: auto; }
+.as-sec-h { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
+.as-sec-h b { font-size: 12.5px; }
+.as-sec-h span { font-size: 11px; color: var(--muted); }
+.as-opt { display: flex; align-items: flex-start; gap: 8px; padding: 6px 0; border-top: 1px dashed var(--line); }
+.as-opt .tx { flex: 1; white-space: pre-wrap; line-height: 1.5; font-size: 12.5px; }
+.as-opt .c { flex: none; font-size: 11px; color: var(--muted); font-weight: 700; padding-top: 3px; }
+.as-opt .btn, .as-row .btn, .as-all .btn { height: 28px; font-size: 12px; padding: 0 10px; flex: none; }
+.as-all { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; }
+.as-all .ok { color: var(--ok-ink); font-weight: 800; font-size: 12px; }
+.as-search { display: flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 8px; padding: 0 10px; }
+.as-search input { flex: 1; border: 0; outline: none; background: transparent; font: inherit; font-size: 13px; padding: 8px 0; color: var(--ink); }
+.as-rows { max-height: 460px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; }
+.as-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-top: 1px solid var(--line); font-size: 12.5px; }
+.as-row:first-child { border-top: 0; }
+.as-row .t { flex: none; width: 110px; color: var(--ink-2); font-weight: 700; font-size: 12px; }
+.as-row .tx { flex: 1; min-width: 0; }
+.as-ops { grid-column: 1 / -1; max-height: 180px; }
+.as-op { font-size: 12.5px; line-height: 1.6; color: var(--ink-2); padding: 2px 0; }
+/* [218] 감소대책 사례 */
+.at-sug.at-sug-in { display: inline-flex; float: right; margin: 5px 5px 0 0; }
+.as-rrow .t { display: flex; flex-direction: column; gap: 2px; }
+.as-rrow .t small { font-size: 10.5px; color: var(--muted); font-weight: 600; }
+.as-rrow .t small.oth { color: var(--violet); }
+.as-rrow .tx { white-space: pre-wrap; line-height: 1.5; }
+.as-okc { color: var(--ok-ink); }
+/* [219] 관련 작업만 / 다른 작업 사례도 보기 */
+.as-capx { display: flex; align-items: center; gap: 10px; }
+.as-capx label { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: var(--ink-2); cursor: pointer; }
+/* [220] 평가표 N번에 맞는 추천 */
+.as-fit { border: 1.5px solid var(--violet); border-radius: 10px; background: color-mix(in srgb, var(--violet-soft) 40%, var(--card)); overflow: hidden; }
+.as-fit-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 8px 12px; font-size: 12.5px; }
+.as-fit-h b { color: var(--violet-d, var(--violet)); font-weight: 800; }
+.as-fit-h span { color: var(--ink-2); flex: 1; min-width: 200px; }
+.as-fit-h em { font-style: normal; font-size: 11.5px; font-weight: 800; color: var(--amber-ink); }
+.as-fit .as-row { background: var(--card); }
+.as-rrow .t small.acc { color: var(--amber-ink); font-weight: 800; }
+/* [222] 감소대책 작성 위치(3-3 / 3-4) */
+.at-ref { display: inline-flex; flex-direction: column; align-items: center; gap: 1px; font-size: 12px; font-weight: 800; padding: 5px 8px; border-radius: 8px; line-height: 1.3; }
+.at-ref small { font-size: 10.5px; font-weight: 700; opacity: 0.85; }
+.at-ref.b { background: var(--violet-soft); color: var(--violet-d, var(--violet)); }
+.at-ref.s { background: var(--amber-soft); color: var(--amber-ink); }
+.at-ref-none { color: var(--muted); }
+/* [223] 참여자 명단 결과 교육 서명 — 안전점검 서명칸과 같은 모양 */
+.pt-signbox { height: 44px; border: 1.5px dashed var(--line); border-radius: 10px; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 11.5px; cursor: pointer; background: var(--card-2); }
+.pt-signbox:hover { border-color: var(--violet); color: var(--violet); }
+.pt-signbox.signed { border: 1.5px solid var(--ok); background: var(--ok-soft); color: var(--ok-ink); font-weight: 700; font-size: 14px; font-style: italic; }
+.pt-signbox img { max-height: 36px; max-width: 150px; object-fit: contain; }
+.pt-signclear { border: 0; background: none; color: var(--muted); font: inherit; font-size: 11px; cursor: pointer; margin-top: 2px; }
+.pt-signclear:hover { color: var(--red-ink); }

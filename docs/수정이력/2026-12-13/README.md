@@ -1,12 +1,28 @@
 # 2026-12-13 수정이력
 
-총 2건 · 최신순 · 한국 시간 기준
+총 3건 · 최신순 · 한국 시간 기준
 
 [← 날짜 목차](../README.md)
 
-## 18:11 — [214] 위험성평가 유해위험정보 기계·기구/유해화학물질: 협회 양식 기본 항목 전부 + 학교 대장 항목 표시, 수량·취급 여부는 학교 대장 연동(읽기 전용, 대장에서 수정), 직접 추가 행만 편집·삭제, 예전 보고서도 열면 맞춤·빈 행 정리, '목록에 없는 것' 추가 제안 박스 삭제
+## 20:59 — [215~224] 위험성평가 개편: 평가표 기본 항목을 2026 위험성평가 표준(0507)으로 교체(주황색 조건 항목은 학교 대장 기계·기구·MSDS·학교급 반영, 표준으로 다시 채우기), 이 학교에서 빠진 표준 항목 이유와 함께 표시·추가, 점검자 작성 사례 DB(엑셀 391개교·결과보고서 287개, 이름 제거) — 평가표 행별 추천·사례에서 행 추가·3-3/3-4 감소대책 추천(같은 작업만·평가표 N번에 맞는 추천·많이 쓴 감소대책으로 미리 채움)·청취조사 예시, 평가표 개선예정일·완료일·담당자 삭제 및 감소대책 작성 위치(3-3/3-4) 표시, 참여자 명단 시작회의 일시·서명 삭제·결과 교육 서명패드
 
 - 커밋: `(이번 업로드)` · 작성: nabong
+- 바뀐 파일 11개:
+  - (수정) `src/features/risk/AssessmentTable.tsx`
+  - (수정) `src/features/risk/HearingSurvey.tsx`
+  - (수정) `src/features/risk/Participants.tsx`
+  - (수정) `src/features/risk/RiskReport.tsx`
+  - (수정) `src/features/risk/assessTemplate.ts`
+  - (수정) `src/pages/Risk.tsx`
+  - (수정) `src/styles/assess.css`
+  - (수정) `src/styles/hearing.css`
+  - (추가) `src/data/assessCorpus.json`
+  - (추가) `src/data/reduceCorpus.json`
+  - (추가) `src/features/risk/AssessSuggest.tsx`
+
+## 18:11 — [214] 위험성평가 유해위험정보 기계·기구/유해화학물질: 협회 양식 기본 항목 전부 + 학교 대장 항목 표시, 수량·취급 여부는 학교 대장 연동(읽기 전용, 대장에서 수정), 직접 추가 행만 편집·삭제, 예전 보고서도 열면 맞춤·빈 행 정리, '목록에 없는 것' 추가 제안 박스 삭제
+
+- 커밋: `496f972` · 작성: nabong
 - 바뀐 파일 2개:
   - (수정) `src/features/risk/DeptHazardInfo.tsx`
   - (수정) `src/styles/depthazard.css`

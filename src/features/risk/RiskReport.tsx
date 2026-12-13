@@ -411,9 +411,9 @@ export function RiskReport(p: { schoolName: string; data: ReportData; onClose: (
                   <td className="c">{r ? pl(r.part) : ''}</td>
                   <td className="c">{r?.name ?? ''}</td>
                   <td className="c">{r?.kickoff_date?.replace('T', ' ') ?? ''}</td>
-                  <td className="c">{r?.kickoff_signed ? '(서명)' : ''}</td>
+                  <td className="c" />{/* [223] 시작회의 서명은 화면에서 받지 않음 — 출력물에 자필 */}
                   <td className="c">{r?.result_date?.replace('T', ' ') ?? ''}</td>
-                  <td className="c">{r?.result_signed ? '(서명)' : ''}</td>
+                  <td className="c">{r?.result_sign ? <img src={r.result_sign} alt="서명" style={{ maxHeight: 28, maxWidth: 70, objectFit: 'contain', verticalAlign: 'middle' }} /> : r?.result_signed ? `${r.name} (서명)` : ''}</td>
                   <td>{r?.note ?? ''}</td>
                 </tr>
               )

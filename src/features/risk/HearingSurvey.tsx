@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { BookOpen, CheckCircle2, ChevronLeft, ChevronRight, Plus, UserRound, Users } from 'lucide-react'
 import { Modal } from '../../components/Modal'
 import { api } from '../../lib/api'
+import { loadCorpus } from './AssessSuggest'
 import { useAuth } from '../../lib/auth'
 import '../../styles/hearing.css'
 
@@ -155,7 +156,7 @@ export function HearingSurvey(p: {
 
   // [205] 이전 작성 내용 보기 — 모든 학교의 청취조사(올해·작년) 중 같은 공종 경험담을 예시로만 보여준다(보고서에는 넣지 않음)
   const [exOpen, setExOpen] = useState(false)
-  const [exList, setExList] = useState<{ part: string; text: string; cause: string; opinion: string; improve: string }[] | null>(null)
+  const [exList, setExList] = useState<{ part: string; text: string; cause: string; opinion: string; improve: string; src?: string }[] | null>(null)
   const [exQ, setExQ] = useState('')
   const [exDone, setExDone] = useState('') // [206] 방금 적용한 안내
   // [206] 예시를 이 조사표의 경험담 칸(1~3)에 넣는다 — 내용·원인·판단만, 넣은 뒤엔 자유롭게 고친다
@@ -170,9 +171,10 @@ export function HearingSurvey(p: {
   function openExamples() {
     setExOpen(true)
     if (exList) return
-    api<Record<string, { sections?: { hearing?: HearingDoc; hearing_prev?: HearingDoc } }>>('/risk/survey/summary')
+    type Ex = { part: string; text: string; cause: string; opinion: string; improve: string; src?: string }
+    const fromServer = api<Record<string, { sections?: { hearing?: HearingDoc; hearing_prev?: HearingDoc } }>>('/risk/survey/summary')
       .then((bySchool) => {
-        const out: { part: string; text: string; cause: string; opinion: string; improve: string }[] = []
+        const out: Ex[] = []
         for (const r of Object.values(bySchool ?? {})) {
           for (const d of [r.sections?.hearing, r.sections?.hearing_prev]) {
             for (const sh of Object.values(d ?? {})) {
@@ -183,9 +185,20 @@ export function HearingSurvey(p: {
             }
           }
         }
-        setExList(out)
+        return out
       })
-      .catch(() => setExList([]))
+      .catch(() => [] as Ex[])
+    // [218] 2026 정기 위험성평가(점검자 엑셀 391개교)의 청취조사 의견 — 경험담 예시로 함께(원인·판단 = 그 평가표의 위험발생 상황, 이름 없음)
+    const fromCorpus = loadCorpus()
+      .then((c) => {
+        const out: Ex[] = []
+        for (const [pt, items] of Object.entries(c)) for (const it of items) for (const o of it.o ?? []) {
+          if (!out.some((x) => x.part === pt && x.text === o)) out.push({ part: pt, text: o, cause: it.s, opinion: '', improve: '', src: '2026 정기 위험성평가' })
+        }
+        return out
+      })
+      .catch(() => [] as Ex[])
+    Promise.all([fromServer, fromCorpus]).then(([a, b]) => setExList([...a, ...b.filter((x) => !a.some((y) => y.part === x.part && y.text === x.text))]))
   }
 
   const prevSheet = prev?.[selKey]
@@ -335,7 +348,7 @@ export function HearingSurvey(p: {
               {exList !== null && list.length === 0 && <div className="hs-ex-empty">{q ? '찾는 예시가 없습니다.' : `아직 쌓인 ${label} 경험담이 없습니다 — 작성·저장한 청취조사가 예시로 모입니다.`}</div>}
               {list.map((x, i) => (
                 <div key={i} className="hs-ex-item">
-                  <div className="t">{x.text}</div>
+                  <div className="t">{x.text}{x.src && <span className="hs-ex-src">{x.src}</span>}</div>
                   {x.cause && <div className="c">(원인·판단) {x.cause}</div>}
                   {(x.opinion || x.improve) && (
                     <div className="o">{x.opinion && <span><b>근로자 의견</b> {x.opinion}</span>}{x.improve && <span><b>점검자 의견</b> {x.improve}</span>}</div>

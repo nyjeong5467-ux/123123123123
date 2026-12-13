@@ -78,3 +78,5 @@
 .hs-ex-item .ap .slot { width: 26px; height: 26px; border-radius: 7px; border: 1px solid var(--line); background: var(--card); font: inherit; font-size: 12px; font-weight: 800; color: var(--ink-2); cursor: pointer; }
 .hs-ex-item .ap .slot:hover { border-color: var(--violet); color: var(--violet); }
 .hs-ex-item .ap .slot.full { background: var(--card-2); color: var(--muted); }
+/* [218] 2026 정기 위험성평가 청취조사 의견 출처 */
+.hs-ex-src { display: inline-block; margin-left: 6px; font-size: 10.5px; font-weight: 700; color: var(--violet); background: var(--violet-soft); border-radius: 999px; padding: 1px 7px; vertical-align: 1px; }

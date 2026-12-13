@@ -1189,6 +1189,7 @@ export function Risk() {
                 msg={surveyMsg}
                 onNext={() => { setSurveyTab('participants'); setSurveyMsg('') }}
                 inspector={sel?.manager ?? ''}
+                schoolLevel={sel?.school_level ?? ''}
               />
             )}
 

@@ -5,7 +5,10 @@
 // 저장은 부모 조사표 문서(PUT /risk/survey)에 assess/reduce_behavior/reduce_state로 실림 — 백엔드 계약 변경 없음.
 import { type CSSProperties, type TextareaHTMLAttributes, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Camera, FileSpreadsheet, Plus, Trash2, TriangleAlert } from 'lucide-react'
-import { ASSESS_TEMPLATE } from './assessTemplate'
+import { ASSESS_TEMPLATE, type Tpl } from './assessTemplate'
+import { AddFromCorpusModal, ReduceSuggestModal, RowSuggestModal, SuggestIcon, topReduce, useCorpus, useReduce, type CorpusItem } from './AssessSuggest'
+import { api } from '../../lib/api'
+import { effectiveChem, effectiveEquip, loadSchoolChem, loadSchoolEquip, type LegacyMsds, type SchoolChem, type SchoolEquip } from '../../lib/schoolEquip'
 import '../../styles/assess.css'
 import type { DeptInfoDoc } from './DeptHazardInfo'
 import type { HearingDoc } from './HearingSurvey'
@@ -67,9 +70,41 @@ export function emptyAssessRow(): AssessRow {
   return { id: rid(), task: '', factor_class: FACTOR_CLASSES[0], legal_basis: '산업안전보건기준에 관한 규칙 제조', situation: '', measure_current: '', likelihood: 2, severity: 3, reduction: '', after_risk: '', plan_date: '', done_date: '', owner: '' }
 }
 
-/** [195] 협회 양식 기본 항목 → 평가표 행(새 id). 개선예정일·완료일·담당자는 비워 둔다 */
-export function templateRows(part: string): AssessRow[] {
-  return (ASSESS_TEMPLATE[part] ?? []).map((t) => ({ ...emptyAssessRow(), ...t, plan_date: '', done_date: '', owner: '' }))
+/** [215] 학교 특징 — 학교 대장 기계·기구/MSDS와 학교급. 표준의 주황색(조건) 항목을 넣을지 정한다 */
+export type SchoolCtx = { equip: SchoolEquip; chem: SchoolChem; level: string }
+const squash = (t: string) => t.replace(/\s+/g, '')
+/** 조건 항목이 이 학교에 해당하는지 — site(대장에 없는 시설 조건)는 자동으로 넣지 않는다 */
+export function condMet(part: string, t: Tpl, ctx: SchoolCtx): boolean {
+  const c = t.cond
+  if (!c) return true
+  if (c.site) return false
+  if (c.equip) {
+    const kws = c.equip.map(squash)
+    return (ctx.equip[part] ?? []).some((r) => r.qty > 0 && kws.some((k) => squash(r.name).includes(k)))
+  }
+  if (c.chem) return (ctx.chem[part] ?? []).some((r) => r.handled && r.name.trim())
+  if (c.level) return ctx.level.includes(c.level)
+  return true
+}
+function tplToRow(t: Tpl): AssessRow {
+  const { cond: _cond, ...rest } = t
+  void _cond
+  return { ...emptyAssessRow(), ...rest, plan_date: '', done_date: '', owner: '' }
+}
+/** [195][215] 표준 기본 항목 → 평가표 행(새 id). 조건 항목은 학교 특징에 맞는 것만. 개선예정일·완료일·담당자는 비워 둔다 */
+export function templateRows(part: string, ctx: SchoolCtx): AssessRow[] {
+  return (ASSESS_TEMPLATE[part] ?? []).filter((t) => condMet(part, t, ctx)).map(tplToRow)
+}
+/** [216] 조건 항목이 빠진 이유 — 화면에 그대로 보여준다 */
+function skipReason(part: string, t: Tpl): string {
+  const c = t.cond
+  const pl = ASSESS_PARTS.find(([k]) => k === part)?.[1] ?? part
+  if (!c) return ''
+  if (c.site) return `학교 대장에 없는 시설 조건 — ${c.site}`
+  if (c.equip) return `학교 대장 ${pl} 기계·기구에 '${c.label ?? c.equip[0]}' 없음`
+  if (c.chem) return `학교 대장 ${pl} MSDS에 취급 물질 없음`
+  if (c.level) return `${c.label ?? c.level} 아님`
+  return ''
 }
 
 /* ===================== [207] 8점 이상 → 감소대책 표 자동 연결 ===================== */
@@ -233,6 +268,7 @@ export function AssessmentTable(p: {
   msg: string
   onNext?: () => void // 다음 탭으로 이동 (하단 우측 버튼)
   inspector?: string // [211] 학교 담당 점검자 — 3-3 '교육' 칸 기본값
+  schoolLevel?: string // [215] 학교급(초·중·고) — 표준 조건 항목(초등학교용 차량 등)
 }) {
   const { part } = p
   const partLabel = ASSESS_PARTS.find(([k]) => k === part)?.[1] ?? part
@@ -252,28 +288,102 @@ export function AssessmentTable(p: {
   function setRows(next: AssessRow[]) {
     p.onChange({ assess: { ...(p.assess ?? {}), [part]: next } })
   }
-  // [195] 평가표가 저장된 적 없는 공정은 협회 양식 기본 항목으로 채워 둔다(5개 공정 한 번에) — 저장 전까지는 화면에만 있다
+  // [215] 학교 특징(학교 대장 기계·기구·MSDS, 학교급) — 다 불러온 뒤에 기본 항목을 채운다
+  const [ctx, setCtx] = useState<SchoolCtx | null>(null)
   useEffect(() => {
+    let alive = true
+    setCtx(null)
+    Promise.all([
+      loadSchoolEquip(p.sid).catch(() => ({} as SchoolEquip)),
+      loadSchoolChem(p.sid).catch(() => ({} as SchoolChem)),
+      api<{ msds?: LegacyMsds[] }>(`/schools/${p.sid}/ledger`).catch(() => null),
+    ]).then(([eq, ch, led]) => {
+      if (alive) setCtx({ equip: effectiveEquip(eq), chem: effectiveChem(ch, led?.msds), level: p.schoolLevel ?? '' })
+    })
+    return () => { alive = false }
+  }, [p.sid, p.schoolLevel])
+  // [195] 평가표가 저장된 적 없는 공정은 표준 기본 항목으로 채워 둔다(5개 공정 한 번에) — 저장 전까지는 화면에만 있다
+  useEffect(() => {
+    if (!ctx) return
     const missing = ASSESS_PARTS.map(([k]) => k).filter((k) => p.assess?.[k] === undefined && (ASSESS_TEMPLATE[k]?.length ?? 0) > 0)
     if (!missing.length) return
     const next: AssessDoc = { ...(p.assess ?? {}) }
-    for (const k of missing) next[k] = templateRows(k)
+    for (const k of missing) next[k] = templateRows(k, ctx)
     p.onChange({ assess: next })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [p.assess])
+  }, [p.assess, ctx])
   // [207] 8점 이상 행 → 불안전한 행동(3-3)/상태(3-4) 표로 자동 연결(예전에 작성한 평가표도 열면 바로 연결)
   useEffect(() => {
     const r = syncReduce(p.assess, p.behavior, p.state, p.inspector ?? '')
     if (r.changed) p.onChange({ behavior: r.behavior, state: r.state })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [p.assess, p.behavior, p.state, p.inspector])
+  // [217] 점검자 작성 사례 DB(2026 정기 위험성평가 391개교) — 행별 추천 · 사례에서 행 추가
+  const corpus = useCorpus()
+  const corpusItems = corpus?.[part] ?? []
+  const [sugRow, setSugRow] = useState<string | null>(null)
+  const [addOpen, setAddOpen] = useState(false)
+  // [218] 감소대책 작성 사례(결과보고서) — 3-3·3-4 행별 추천
+  const reduceDb = useReduce()
+  const [redSug, setRedSug] = useState<{ kind: 'beh' | 'st'; id: string } | null>(null)
+  // [221] 평가표에서 넘어온 3-3·3-4 행을 많이 쓴 감소대책으로 미리 채운다 — 손대지 않은 행(비었거나 평가표 감소대책 그대로)만, 모든 공정
+  useEffect(() => {
+    if (!reduceDb || !p.assess) return
+    const untouched = (t: string, h: AssessRow) => !t.trim() || t.trim() === (h.reduction || '').trim()
+    const nb: BehaviorDoc = { ...(p.behavior ?? {}) }
+    const ns: StateDoc = { ...(p.state ?? {}) }
+    let changed = false
+    for (const [pt, rowsA] of Object.entries(p.assess)) {
+      const byId = new Map(rowsA.map((r) => [r.id, r]))
+      const B = (nb[pt] ?? []).map((x) => {
+        const h = x.src ? byId.get(x.src) : undefined
+        if (!h || !untouched(x.measure, h)) return x
+        const top = topReduce(reduceDb, 'beh', pt, h)
+        if (!top) return x
+        const nx = { ...x, measure: top.text, accident_type: !x.accident_type.trim() || x.accident_type === guessAccident(h.situation) ? top.acc : x.accident_type }
+        if (nx.measure === x.measure && nx.accident_type === x.accident_type) return x
+        changed = true
+        return nx
+      })
+      const S = (ns[pt] ?? []).map((x) => {
+        const h = x.src ? byId.get(x.src) : undefined
+        if (!h || !untouched(x.detail, h)) return x
+        const top = topReduce(reduceDb, 'st', pt, h)
+        if (!top) return x
+        const nx = { ...x, detail: top.text, accident_type: !x.accident_type.trim() || x.accident_type === guessAccident(h.situation) ? top.acc : x.accident_type }
+        if (nx.detail === x.detail && nx.accident_type === x.accident_type) return x
+        changed = true
+        return nx
+      })
+      nb[pt] = B; ns[pt] = S
+    }
+    if (changed) p.onChange({ behavior: nb, state: ns })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reduceDb, p.assess, p.behavior, p.state])
+  const normFactor = (f: string) => {
+    const t = f.replace(/\s+/g, '').replace('화학적요인', '화학(물질)적요인')
+    return FACTOR_CLASSES.find((x) => x.replace(/\s+/g, '') === t) ?? FACTOR_CLASSES[FACTOR_CLASSES.length - 1]
+  }
+  function corpusRow(it: CorpusItem): AssessRow {
+    return { ...emptyAssessRow(), task: it.t, factor_class: normFactor(it.f), legal_basis: it.law || emptyAssessRow().legal_basis, situation: it.s,
+      measure_current: it.m[0]?.[0] ?? '', likelihood: it.ls[0] || 2, severity: it.ls[1] || 3, reduction: it.r[0]?.[0] ?? '' }
+  }
   // 이미 작성한 평가표에 기본 항목 중 빠진 것(위험발생 상황 문구 기준)만 뒤에 붙인다
-  const tplMissing = templateRows(part).filter((t) => !rows.some((r) => r.situation.trim() === t.situation.trim()))
+  const hasSit = (sit: string) => rows.some((r) => squash(r.situation) === squash(sit))
+  const tplMissing = ctx ? templateRows(part, ctx).filter((t) => !hasSit(t.situation)) : []
   function addTemplate() {
     if (!tplMissing.length) return
-    if (!window.confirm(`협회 기본 평가표에서 빠진 ${tplMissing.length}개 항목을 표 아래에 추가할까요?\n이미 작성한 행은 그대로 둡니다.`)) return
+    if (!window.confirm(`위험성평가 표준에서 빠진 ${tplMissing.length}개 항목을 표 아래에 추가할까요?\n이미 작성한 행은 그대로 둡니다.`)) return
     setRows([...rows, ...tplMissing])
   }
+  // [215] 이 공정 평가표를 표준(학교 특징 반영)으로 통째로 다시 채운다 — 예전 양식으로 만든 평가표용
+  function resetTemplate() {
+    if (!ctx) return
+    if (!window.confirm(`이 공정 평가표를 2026 위험성평가 표준(학교 대장 반영)으로 다시 채울까요?\n지금 표의 ${rows.length}개 행은 지워집니다(저장 전에는 되돌릴 수 있도록 새로고침하면 원래대로).`)) return
+    setRows(templateRows(part, ctx))
+  }
+  // [216] 학교 대장 조건에 맞지 않아 빠진 표준 항목(주황색) — 이유와 함께 모두 보여주고 눌러서 추가
+  const skipped = ctx ? (ASSESS_TEMPLATE[part] ?? []).filter((t) => t.cond && !condMet(part, t, ctx) && !hasSit(t.situation)) : []
   function patchRow(id: string, next: Partial<AssessRow>) {
     setRows(rows.map((r) => (r.id === id ? { ...r, ...next } : r)))
   }
@@ -338,16 +448,15 @@ export function AssessmentTable(p: {
       <div style={SEC}>
         <div style={SEC_H}>
           [정기평가] 위험성평가표
-          <span style={HINT}>협회 기본 평가표가 채워져 있습니다 — 학교 상황에 맞게 수정·삭제하고, 행 추가로 세부작업을 더 넣으세요</span>
+          <span style={HINT}>2026 위험성평가 표준이 채워져 있습니다(기계·기구·화학물질 항목은 학교 대장에 맞춰) — 학교 상황에 맞게 수정·삭제하고, 행 추가로 세부작업을 더 넣으세요</span>
           {highRows.length > 0 && (
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11.5, fontWeight: 800, color: 'var(--amber-ink)', background: 'var(--amber-soft)', borderRadius: 999, padding: '3px 10px' }}>
               <TriangleAlert size={12} /> 위험성 8점 이상 {highRows.length}건 → 아래 감소대책(3-3·3-4) 작성 필요
             </span>
           )}
         </div>
-        <BulkDates what="평가표" rows={rows} onRows={setRows} fields={[['plan_date', '개선예정일'], ['done_date', '완료일']]} />
         <div className="at-scroll">{/* [207] 약 10행까지 보이고 그 이상은 표 안에서 스크롤(머리글 고정) */}
-          <table className="at-grid" style={{ width: '100%', minWidth: 1640 }}>
+          <table className="at-grid" style={{ width: '100%', minWidth: 1420 }}>
             <thead>
               <tr>
                 <th style={{ ...TH, width: 34 }}>연번</th>
@@ -361,15 +470,13 @@ export function AssessmentTable(p: {
                 <th style={{ ...TH, width: 104 }}>위험성<br /><span style={{ fontWeight: 600 }}>8점↑ 감소대책</span></th>
                 <th style={TH}>위험성 감소대책</th>
                 <th style={{ ...TH, width: 64 }}>개선후<br />위험성</th>
-                <th style={{ ...TH, width: 108 }}>개선예정일</th>
-                <th style={{ ...TH, width: 108 }}>완료일</th>
-                <th style={{ ...TH, width: 84 }}>담당자</th>
+                <th style={{ ...TH, width: 104 }}>감소대책<br />작성 위치</th>
                 <th style={{ ...TH, width: 36 }} />
               </tr>
             </thead>
             <tbody>
               {rows.length === 0 && (
-                <tr><td colSpan={15} style={{ ...TD, textAlign: 'center', padding: 22, ...HINT }}>
+                <tr><td colSpan={13} style={{ ...TD, textAlign: 'center', padding: 22, ...HINT }}>
                   작성된 행이 없습니다 — 아래 "행 추가"를 눌러 청취조사·유해위험정보 내용을 바탕으로 작성하세요.
                 </td></tr>
               )}
@@ -380,7 +487,10 @@ export function AssessmentTable(p: {
                 const high = score >= 8
                 return (
                   <tr key={r.id} style={high ? { background: 'color-mix(in srgb, var(--amber-soft) 45%, transparent)' } : undefined}>
-                    <td style={{ ...TD, textAlign: 'center', fontSize: 12, fontWeight: 800, paddingTop: 12 }}>{i + 1}</td>
+                    <td style={{ ...TD, textAlign: 'center', fontSize: 12, fontWeight: 800, paddingTop: 12 }}>
+                      {i + 1}
+                      {corpusItems.length > 0 && <button className="at-sug" title="작성 사례 추천 — 다른 점검자들이 쓴 현재 조치·감소대책" onClick={() => setSugRow(r.id)}><SuggestIcon size={13} /></button>}
+                    </td>
                     <td style={TD}><AutoTA value={r.task} placeholder="예) 조리작업" onChange={(e) => patchRow(r.id, { task: e.target.value })} /></td>
                     <td style={TD}>
                       <select className="select" style={{ ...IN, fontSize: 11.5 }} value={r.factor_class} onChange={(e) => patchRow(r.id, { factor_class: e.target.value })}>
@@ -409,9 +519,14 @@ export function AssessmentTable(p: {
                     </td>
                     <td style={TD}><AutoTA value={r.reduction} placeholder="예) 고무장갑 등이 흘러내리지 않도록 수시 확인" onChange={(e) => patchRow(r.id, { reduction: e.target.value })} /></td>
                     <td style={TD}><input className="input" style={{ ...IN, textAlign: 'center' }} value={r.after_risk} placeholder="4" onChange={(e) => patchRow(r.id, { after_risk: e.target.value })} /></td>
-                    <td style={TD}><input className="input" style={IN} type="date" value={r.plan_date} onChange={(e) => patchRow(r.id, { plan_date: e.target.value })} /></td>
-                    <td style={TD}><input className="input" style={IN} type="date" value={r.done_date} onChange={(e) => patchRow(r.id, { done_date: e.target.value })} /></td>
-                    <td style={TD}><input className="input" style={IN} value={r.owner} placeholder="담당자" onChange={(e) => patchRow(r.id, { owner: e.target.value })} /></td>
+                    {/* [222] 개선예정일·완료일·담당자 칸 대신 — 8점 이상 행이 넘어가는 감소대책 표(양식의 '3-3항 참조 / 3-4항 참조') */}
+                    <td style={{ ...TD, textAlign: 'center', verticalAlign: 'middle' }}>
+                      {high ? (
+                        <span className={'at-ref ' + (reduceTarget(r) === 'behavior' ? 'b' : 's')}>
+                          {reduceTarget(r) === 'behavior' ? <>3-3항 참조<small>불안전한 행동</small></> : <>3-4항 참조<small>불안전한 상태</small></>}
+                        </span>
+                      ) : <span className="at-ref-none">–</span>}
+                    </td>
                     <td style={{ ...TD, textAlign: 'center' }}>
                       <button className="btn" style={{ padding: '4px 7px' }} title="행 삭제" onClick={() => setRows(rows.filter((x) => x.id !== r.id))}><Trash2 size={13} /></button>
                     </td>
@@ -425,13 +540,65 @@ export function AssessmentTable(p: {
           <button className="btn" style={{ fontSize: 12 }} onClick={() => setRows([...rows, emptyAssessRow()])}>
             <Plus size={13} /> 행 추가
           </button>
+          <button className="btn btn-ghost" style={{ fontSize: 12 }} disabled={!corpusItems.length} onClick={() => setAddOpen(true)}
+            title="점검자들이 2026 정기 위험성평가에서 작성한 평가표 사례를 검색해 행으로 추가합니다">
+            <SuggestIcon size={13} /> 작성 사례에서 행 추가
+          </button>
           {tplMissing.length > 0 && (
-            <button className="btn btn-ghost" style={{ fontSize: 12 }} onClick={addTemplate} title="협회 양식 엑셀의 기본 평가 항목 중 이 표에 없는 것을 추가합니다">
-              <FileSpreadsheet size={13} /> 기본 평가표 항목 불러오기 ({tplMissing.length})
+            <button className="btn btn-ghost" style={{ fontSize: 12 }} onClick={addTemplate} title="2026 위험성평가 표준 항목 중 이 학교에 해당하면서 표에 없는 것을 추가합니다">
+              <FileSpreadsheet size={13} /> 표준 항목 불러오기 ({tplMissing.length})
             </button>
           )}
+          <button className="btn btn-ghost" style={{ fontSize: 12 }} onClick={resetTemplate} disabled={!ctx}
+            title="이 공정 평가표를 2026 위험성평가 표준(학교 대장 기계·기구·MSDS 반영)으로 통째로 다시 채웁니다">
+            표준으로 다시 채우기
+          </button>
         </div>
+        {skipped.length > 0 && (
+          <div className="at-skip">
+            <div className="at-skip-h">
+              <b>이 학교에서 빠진 표준 항목 {skipped.length}개</b>
+              <span>표준 {(ASSESS_TEMPLATE[part] ?? []).length}개 중 학교 대장 조건(주황색 칸)에 맞지 않아 넣지 않았습니다 — 해당하면 추가하세요</span>
+              <button className="btn btn-ghost" onClick={() => setRows([...rows, ...skipped.map(tplToRow)])}>모두 추가</button>
+            </div>
+            <table>
+              <tbody>
+                {skipped.map((t, i) => (
+                  <tr key={i}>
+                    <td className="t">{t.task}</td>
+                    <td>{t.situation}</td>
+                    <td className="r">{skipReason(part, t)}</td>
+                    <td className="a"><button onClick={() => setRows([...rows, tplToRow(t)])}><Plus size={12} /> 추가</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
+
+      {sugRow && rows.find((x) => x.id === sugRow) && (
+        <RowSuggestModal items={corpusItems} row={rows.find((x) => x.id === sugRow)!} no={rows.findIndex((x) => x.id === sugRow) + 1}
+          onApply={(pt) => patchRow(sugRow, pt.factor_class ? { ...pt, factor_class: normFactor(pt.factor_class) } : pt)} onClose={() => setSugRow(null)} />
+      )}
+      {addOpen && (
+        <AddFromCorpusModal items={corpusItems} partLabel={partLabel} has={hasSit} onAdd={(it) => setRows([...rows, corpusRow(it)])} onClose={() => setAddOpen(false)} />
+      )}
+
+      {redSug && reduceDb && (() => {
+        const rb = redSug.kind === 'beh' ? bRows.find((x) => x.id === redSug.id) : undefined
+        const rs = redSug.kind === 'st' ? sRows.find((x) => x.id === redSug.id) : undefined
+        if (!rb && !rs) return null
+        return (
+          <ReduceSuggestModal kind={redSug.kind} rc={reduceDb} part={part}
+            row={rb ? { task: rb.task, accident_type: rb.accident_type, text: rb.measure } : { task: rs!.task, accident_type: rs!.accident_type, text: rs!.detail }}
+            src={(() => { const sid = (rb ?? rs)!.src; const i = sid ? rows.findIndex((x) => x.id === sid) : -1; return i >= 0 ? { no: i + 1, task: rows[i].task, situation: rows[i].situation } : undefined })()}
+            onApply={(t, acc) => (rb
+              ? setB(bRows.map((x) => (x.id === rb.id ? { ...x, measure: t, ...(acc ? { accident_type: acc } : {}) } : x)))
+              : setS(sRows.map((x) => (x.id === rs!.id ? { ...x, detail: t, ...(acc ? { accident_type: acc } : {}) } : x))))}
+            onClose={() => setRedSug(null)} />
+        )
+      })()}
 
       {/* ── 3-3 위험성 감소대책 (불안전한 행동) ── */}
       <div style={SEC}>
@@ -462,7 +629,7 @@ export function AssessmentTable(p: {
               )}
               {bRows.map((r) => (
                 <tr key={r.id} className={r.src ? 'at-auto' : ''}>
-                  <td style={TD}>{r.src && <span className="at-src">평가표 {rows.findIndex((x) => x.id === r.src) + 1}번</span>}<AutoTA value={r.task} placeholder="예) 조리/청소/이동 작업" onChange={(e) => setB(bRows.map((x) => x.id === r.id ? { ...x, task: e.target.value } : x))} /></td>
+                  <td style={TD}>{r.src && <span className="at-src">평가표 {rows.findIndex((x) => x.id === r.src) + 1}번</span>}{reduceDb && <button className="at-sug at-sug-in" title="감소대책 작성 사례 추천" onClick={() => setRedSug({ kind: 'beh', id: r.id })}><SuggestIcon size={12} /></button>}<AutoTA value={r.task} placeholder="예) 조리/청소/이동 작업" onChange={(e) => setB(bRows.map((x) => x.id === r.id ? { ...x, task: e.target.value } : x))} /></td>
                   <td style={TD}><input className="input" style={IN} value={r.accident_type} placeholder="예) 화상" onChange={(e) => setB(bRows.map((x) => x.id === r.id ? { ...x, accident_type: e.target.value } : x))} /></td>
                   <td style={TD}><AutoTA value={r.measure} placeholder="예) 과열된 조리기구·물·식용유 등에 화상 사고가 발생하지 않도록 보호구 착용 및 수시 확인" onChange={(e) => setB(bRows.map((x) => x.id === r.id ? { ...x, measure: e.target.value } : x))} /></td>
                   <td style={TD}><input className="input" style={IN} value={r.result} placeholder="예) 교육 실시" onChange={(e) => setB(bRows.map((x) => x.id === r.id ? { ...x, result: e.target.value } : x))} /></td>
@@ -513,7 +680,7 @@ export function AssessmentTable(p: {
               )}
               {sRows.map((r) => (
                 <tr key={r.id} className={r.src ? 'at-auto' : ''}>
-                  <td style={TD}>{r.src && <span className="at-src">평가표 {rows.findIndex((x) => x.id === r.src) + 1}번</span>}<AutoTA value={r.task} placeholder="예) 이동 작업" onChange={(e) => setS(sRows.map((x) => x.id === r.id ? { ...x, task: e.target.value } : x))} /></td>
+                  <td style={TD}>{r.src && <span className="at-src">평가표 {rows.findIndex((x) => x.id === r.src) + 1}번</span>}{reduceDb && <button className="at-sug at-sug-in" title="감소대책 작성 사례 추천" onClick={() => setRedSug({ kind: 'st', id: r.id })}><SuggestIcon size={12} /></button>}<AutoTA value={r.task} placeholder="예) 이동 작업" onChange={(e) => setS(sRows.map((x) => x.id === r.id ? { ...x, task: e.target.value } : x))} /></td>
                   <td style={TD}><input className="input" style={IN} value={r.accident_type} placeholder="예) 넘어짐" onChange={(e) => setS(sRows.map((x) => x.id === r.id ? { ...x, accident_type: e.target.value } : x))} /></td>
                   <td style={TD}><AutoTA value={r.detail} placeholder="예) 소독발판 바닥 파인부분 보수, 미끄럼방지 조치" onChange={(e) => setS(sRows.map((x) => x.id === r.id ? { ...x, detail: e.target.value } : x))} /></td>
                   <td style={TD}><input className="input" style={IN} value={r.result} onChange={(e) => setS(sRows.map((x) => x.id === r.id ? { ...x, result: e.target.value } : x))} /></td>
