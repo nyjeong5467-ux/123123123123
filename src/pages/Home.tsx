@@ -33,6 +33,7 @@ import { NoticeAllModal, NoticeDetailModal, noticePreview } from '../features/no
 import { FilePicker } from '../components/FilePicker'
 import { SchoolFormModal } from '../components/SchoolFormModal'
 import { SchoolScopePicker, type PickSchool } from '../components/SchoolScopePicker'
+import { ChosungPicker } from '../components/ChosungPicker'
 import { useAffiliationScope } from '../lib/affiliationScope'
 import { dedupeStories, groupByIssue, scoreRelevance, withinRetention, type RelevanceTag } from '../lib/accidentRelevance'
 import { AY_MONTH_NO, CycleHero, CYCLE_DOC_DEFAULT, migrateCycleDoc, type CycleDoc } from '../components/CycleHero'
@@ -548,6 +549,13 @@ export function Home() {
     }
   }, [schools])
 
+  // [227] 그 달에 이미 방문 계획에 넣은 학교 — 다른 날짜에서 학교를 고를 때 목록에서 뺀다(한 학교는 한 달에 한 번)
+  function plannedInMonth(date: string): string[] {
+    const ym = date.slice(0, 7)
+    const out = new Set<string>()
+    for (const [d, list] of Object.entries(plans)) if (d.startsWith(ym)) for (const p of list) if (p.school_id) out.add(p.school_id)
+    return [...out]
+  }
   function addPlan(date: string, schoolId: string) {
     const s = schools.find((x) => x.id === schoolId)
     if (!s) return
@@ -556,6 +564,50 @@ export function Home() {
       [date]: [...(prev[date] ?? []), { id: newId(), name: s.name, school_id: s.id }],
     }))
     setAddDate(null)
+  }
+  // [228] 지난달 일정 불러오기 — 지난달 방문 계획을 이번 달 '같은 주차·같은 요일'로 옮겨 담는다
+  //       (예: 지난달 둘째 주 화요일 → 이번 달 둘째 주 화요일, 다섯째 주가 없으면 마지막 주). 이 달에 이미 넣은 학교는 건너뜀
+  function importPrevMonth() {
+    const prev = new Date(calY, calM - 2, 1)
+    const pym = `${prev.getFullYear()}-${pad2(prev.getMonth() + 1)}`
+    const src = Object.entries(plans).filter(([d]) => d.startsWith(pym)).sort(([a], [b]) => a.localeCompare(b))
+    if (!src.length) { window.alert(`${prev.getMonth() + 1}월에 등록한 방문 계획이 없습니다.`); return }
+    const curYm = `${calY}-${pad2(calM)}`
+    const daysCur = new Date(calY, calM, 0).getDate()
+    const mapDate = (d: string) => {
+      const day = Number(d.slice(8, 10))
+      const dow = new Date(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, day).getDay()
+      const nth = Math.floor((day - 1) / 7) // 0=첫째 주
+      const first = new Date(calY, calM - 1, 1).getDay()
+      let t = 1 + ((dow - first + 7) % 7) + nth * 7
+      while (t > daysCur) t -= 7
+      return `${curYm}-${pad2(t)}`
+    }
+    const taken = new Set(plannedInMonth(`${curYm}-01`))
+    // 이번 달에 이미 방문 완료한 학교도 건너뜀
+    for (const [d, vs] of visitsByDate) if (d.startsWith(curYm)) for (const v of vs) taken.add(v.school_id)
+    const add: Record<string, Plan[]> = {}
+    let n = 0, skipped = 0, past = 0
+    for (const [d, list] of src) {
+      const td = mapDate(d)
+      if (td < TODAY_YMD) { past += list.length; continue } // 이미 지난 날짜로 옮겨지는 일정은 넣지 않음(미이행 표시 방지)
+      for (const p of list) {
+        if (p.school_id) {
+          if (taken.has(p.school_id)) { skipped++; continue }
+          taken.add(p.school_id)
+        } else if ([...(plans[td] ?? []), ...(add[td] ?? [])].some((x) => !x.school_id && x.name === p.name)) { skipped++; continue }
+        ;(add[td] ??= []).push({ ...p, id: newId(), tasks: p.tasks ? [...p.tasks] : undefined })
+        n++
+      }
+    }
+    const why = [skipped ? `이번 달에 이미 있거나 방문한 ${skipped}건` : '', past ? `이미 지난 날짜로 옮겨지는 ${past}건` : ''].filter(Boolean).join(', ')
+    if (!n) { window.alert(`불러올 ${prev.getMonth() + 1}월 일정이 없습니다.${why ? `\n(${why}은 건너뜀)` : ''}`); return }
+    if (!window.confirm(`${prev.getMonth() + 1}월 방문 계획 ${n}건을 ${calM}월 같은 주차·같은 요일로 불러올까요?${why ? `\n(${why}은 건너뜁니다)` : ''}`)) return
+    setPlans((prevPlans) => {
+      const next = { ...prevPlans }
+      for (const [d, list] of Object.entries(add)) next[d] = [...(next[d] ?? []), ...list]
+      return next
+    })
   }
   // 학교별 업무 토글 — 비면 '전체 업무'
   function togglePlanTask(date: string, planId: string, task: string) {
@@ -1096,7 +1148,9 @@ export function Home() {
             <div className="hm-editbar">
               {editCal ? (
                 <>
-                  <span className="hm-hint">날짜의 + 학교로 추가 · ×로 삭제</span>
+                  <button className="btn btn-ghost hm-btn-sm" onClick={importPrevMonth} title="지난달 방문 계획을 이번 달 같은 주차·같은 요일로 불러옵니다">
+                    지난달 일정 불러오기
+                  </button>
                   <button className="btn btn-primary hm-btn-sm" onClick={() => { setEditCal(false); setAddDate(null) }}>
                     편집 완료
                   </button>
@@ -1218,27 +1272,13 @@ export function Home() {
                   {editCal && addDate !== dateKey && (
                     <button className="hm-addbtn" onClick={(e) => { e.stopPropagation(); setAddDate(dateKey) }}>+ 학교</button>
                   )}
-                  {editCal && addDate === dateKey && (
-                    <select
-                      className="hm-addsel"
-                      autoFocus
-                      defaultValue=""
-                      onClick={(e) => e.stopPropagation()}
-                      onChange={(e) => {
-                        if (e.target.value) addPlan(dateKey, e.target.value)
-                      }}
-                      onBlur={() => setAddDate(null)}
-                    >
-                      <option value="">학교 선택…</option>
-                      {/* 빠른 추가 = 담당학교 우선(없으면 전체). 상세 검색·소속별은 날짜 클릭 모달 picker에서 */}
-                      {(() => {
-                        const mine = schools.filter((s) => s.manager === myName)
-                        return (mine.length ? mine : schools)
-                          .filter((s) => !dayPlans.some((p) => p.school_id === s.id))
-                          .map((s) => <option key={s.id} value={s.id}>{schoolLabel(s.name, s.id)}</option>)
-                      })()}
-                    </select>
-                  )}
+                  {editCal && addDate === dateKey && (() => {
+                    // [229] 초성(ㄱㄴㄷ…) 탭·검색으로 고르고 가나다순 — 빠른 추가 = 담당학교 우선(없으면 전체), 이 달에 이미 넣은 학교는 빼기
+                    const mine = schools.filter((s) => s.manager === myName)
+                    const taken = new Set(plannedInMonth(dateKey))
+                    const items = (mine.length ? mine : schools).filter((s) => !taken.has(s.id)).map((s) => ({ id: s.id, name: s.name, label: schoolLabel(s.name, s.id) }))
+                    return <ChosungPicker items={items} alignRight={dow >= 4} onPick={(id) => addPlan(dateKey, id)} onClose={() => setAddDate(null)} />
+                  })()}
                 </div>
               )
             })}
@@ -1581,7 +1621,7 @@ export function Home() {
               scopeName={myName}
               scopeAffil={myAffil}
               showAll={scope.isSuper}
-              excludeIds={(plans[dayModal] ?? []).map((p) => p.school_id).filter((x): x is string => !!x)}
+              excludeIds={plannedInMonth(dayModal)} // [227] 이 달에 이미 방문 계획에 넣은 학교는 빼기
               onPick={(s) => addPlan(dayModal, s.id)}
             />
           </div>
