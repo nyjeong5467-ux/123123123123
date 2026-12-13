@@ -2,10 +2,10 @@
 // 부서(작업)별로 기계·기구/유해화학물질(MSDS)/그 밖의 유해위험정보를 체크.
 // 작년 작성분(prev)을 올해 양식에 프리필하고, 작년 대비 달라진 항목에 '변경'·'신규' 배지 표시.
 // 저장은 부모(Risk.tsx)의 조사표 문서(PUT /risk/survey sections)에 dept_info로 실림 — 백엔드 계약 변경 없음.
-import { type CSSProperties, useEffect, useMemo, useState } from 'react'
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from 'react'
 import { BadgeCheck, Plus, Trash2 } from 'lucide-react'
 import { api } from '../../lib/api'
-import { effectiveChem, effectiveEquip, loadSchoolChem, loadSchoolEquip, type SchoolChem, type SchoolEquip } from '../../lib/schoolEquip'
+import { CHEM_DEFAULTS, EQUIP_DEFAULTS, effectiveChem, effectiveEquip, loadSchoolChem, loadSchoolEquip, type SchoolChem, type SchoolEquip } from '../../lib/schoolEquip'
 import '../../styles/depthazard.css'
 
 /* ===================== 데이터 모델 (sections.dept_info) ===================== */
@@ -47,6 +47,42 @@ export function emptyDeptInfo(): DeptInfo {
 }
 function deepCopyDoc(doc: DeptInfoDoc): DeptInfoDoc {
   return JSON.parse(JSON.stringify(doc)) as DeptInfoDoc
+}
+
+/* [214] 기계·기구 / 유해화학물질 목록 = 협회 양식 기본 항목 전부 + 학교 대장에만 있는 항목 + 이 표에서 직접 추가한 항목.
+ *  수량·취급 여부는 학교 대장 값을 그대로 쓴다(대장에 없는 기본 항목은 수량 0 '–' / 취급 안 함). 고칠 곳은 학교 대장. */
+const nm = (s: string) => s.trim()
+function linkedEquipNames(part: string, ledger: SchoolEquip): Set<string> {
+  return new Set([...(EQUIP_DEFAULTS[part] ?? []), ...(ledger[part] ?? [])].map((r) => nm(r.name)).filter(Boolean))
+}
+function linkedChemNames(part: string, ledger: SchoolChem): Set<string> {
+  return new Set([...(CHEM_DEFAULTS[part] ?? []), ...(ledger[part] ?? [])].map((r) => nm(r.name)).filter(Boolean))
+}
+export function mergeEquips(part: string, ledger: SchoolEquip, rows: DeptEquip[]): DeptEquip[] {
+  const led = ledger[part] ?? []
+  const qtyOf = (n: string) => led.find((r) => nm(r.name) === n)?.qty ?? 0
+  const out: DeptEquip[] = []
+  const seen = new Set<string>()
+  for (const r of [...(EQUIP_DEFAULTS[part] ?? []), ...led]) {
+    const n = nm(r.name)
+    if (!n || seen.has(n)) continue
+    seen.add(n); out.push({ name: n, qty: qtyOf(n) })
+  }
+  for (const r of rows) { const n = nm(r.name); if (n && !seen.has(n)) { seen.add(n); out.push({ name: n, qty: r.qty }) } }
+  return out
+}
+export function mergeChems(part: string, ledger: SchoolChem, rows: DeptChem[]): DeptChem[] {
+  const led = ledger[part] ?? []
+  const handledOf = (n: string) => !!led.find((r) => nm(r.name) === n)?.handled
+  const out: DeptChem[] = []
+  const seen = new Set<string>()
+  for (const r of [...(CHEM_DEFAULTS[part] ?? []), ...led]) {
+    const n = nm(r.name)
+    if (!n || seen.has(n)) continue
+    seen.add(n); out.push({ name: n, handled: handledOf(n) })
+  }
+  for (const r of rows) { const n = nm(r.name); if (n && !seen.has(n)) { seen.add(n); out.push({ name: n, handled: r.handled }) } }
+  return out
 }
 
 /* ===================== 대장 연동 타입 (MSDS 제안·산재 자동 집계용) ===================== */
@@ -148,22 +184,24 @@ export function DeptHazardInfo(p: {
   }, [sid])
 
   // 올해 문서가 없으면 작년 문서를 깊은 복사로 프리필.
-  // [197] 작년 작성분이 없는 부서는 학교 대장(기계·기구 및 설비 · 그 공정 MSDS)으로 채운다 — 대장을 다 불러온 뒤 한 번
+  // [214] 대장을 다 불러온 뒤 한 번: 다섯 공정 모두 기계·기구/유해화학물질을 기본 항목 + 학교 대장 수량·취급으로 맞춘다
+  //       (예전에 작성한 문서도 열면 맞춰짐, 이 표에서 직접 추가한 항목은 유지, 이름 빈 행은 정리)
+  const synced = useRef('')
+  useEffect(() => { synced.current = '' }, [sid])
   useEffect(() => {
-    if (value || ledgerRaw === undefined || equipRaw === undefined || chemRaw === undefined) return
-    const init: DeptInfoDoc = prev ? deepCopyDoc(prev) : {}
+    if (synced.current === sid || ledgerRaw === undefined || equipRaw === undefined || chemRaw === undefined) return
+    synced.current = sid
+    const base: DeptInfoDoc = value ? deepCopyDoc(value) : prev ? deepCopyDoc(prev) : {}
     DEPT_PARTS.forEach(([k]) => {
-      if (init[k]) return
-      const d = emptyDeptInfo()
-      d.equips = (equip[k] ?? []).map((r) => ({ name: r.name, qty: r.qty }))
-      // [201] 학교 대장 MSDS(저장값 → 예전 MSDS → 협회 양식 기본값) 그대로, 취급 여부 포함
-      d.chems = (chemEff[k] ?? []).map((c) => ({ ...c }))
-      init[k] = d
+      const d = base[k] ?? emptyDeptInfo()
+      d.equips = mergeEquips(k, equip, d.equips ?? [])
+      d.chems = mergeChems(k, chemEff, d.chems ?? [])
+      base[k] = d
     })
-    Object.values(init).forEach((d) => { d.etc.reviewed = false }) // 검토 여부는 올해 새로 체크
-    p.onChange(init)
+    if (!value) Object.values(base).forEach((d) => { d.etc.reviewed = false }) // 검토 여부는 올해 새로 체크
+    if (!value || JSON.stringify(base) !== JSON.stringify(value)) p.onChange(base)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value, prev, ledgerRaw, equipRaw, chemRaw])
+  }, [sid, value, prev, ledgerRaw, equipRaw, chemRaw])
 
   const doc = value ?? {}
   const cur = doc[part] ?? emptyDeptInfo()
@@ -171,21 +209,9 @@ export function DeptHazardInfo(p: {
   const partLabel = DEPT_PARTS.find(([k]) => k === part)?.[1] ?? part
   const reviewedCount = DEPT_PARTS.filter(([k]) => doc[k]?.etc.reviewed).length
 
-  // 대장 MSDS 물질 중 "이 부서 구역"에 해당하면서 목록에 없는 것 → 추가 제안 (부서별로 다르게 표시)
-  // 구역을 부서로 매핑할 수 없는 MSDS는 전 부서 공통으로 제안.
-  // [201] 학교 대장 MSDS 중 이 공정에 있으나 목록에 없는 물질 → 추가 제안
-  const msdsSuggest = useMemo(() => {
-    const have = new Set(cur.chems.map((c) => c.name.trim()))
-    return (chemEff[part] ?? []).filter((c) => !have.has(c.name.trim())).map((c) => ({ name: c.name, handled: c.handled, area: partLabel }))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chemRaw, ledger, cur.chems, part])
-
-  // [197] 대장 기계·기구 중 목록에 없는 것 → 추가 제안, 수량이 다른 것 → 행 옆에 '대장 N' 버튼
-  const equipSuggest = useMemo(() => {
-    const have = new Set(cur.equips.map((e) => e.name.trim()))
-    return (equip[part] ?? []).filter((r) => !have.has(r.name.trim()))
-  }, [equip, cur.equips, part])
-  const ledgerQty = (name: string) => (equip[part] ?? []).find((r) => r.name.trim() === name.trim())?.qty
+  // [214] 학교 대장·기본 항목과 이어진 행(이름·수량·취급은 학교 대장에서 고침) / 이 표에서 직접 추가한 행
+  const eqLinked = linkedEquipNames(part, equip)
+  const chLinked = linkedChemNames(part, chemEff)
 
   // 대장 산재기록(최근 3년) 부서별 자동 집계
   const autoAcc = useMemo(() => {
@@ -246,34 +272,34 @@ export function DeptHazardInfo(p: {
       {/* [200] 기계·기구 및 설비 · 유해화학물질 — 종이 양식(유해위험정보)처럼 두 표를 나란히, 칸 안에서 바로 고친다 */}
       <div className="dh-sheet">
         <div className="dh-col">
-          <div className="dh-cap">기계·기구 및 설비 <span>학교 대장에서 불러옴 · {cur.equips.length}종</span></div>
+          <div className="dh-cap">기계·기구 및 설비 <span>수량은 학교 대장 연동 · 보유 {cur.equips.filter((r) => r.qty > 0).length}종 / 전체 {cur.equips.length}종</span></div>
           <div className="dh-scroll">{/* [203] 두 표 높이를 맞추고 넘치면 표 안에서 스크롤 */}
           <table className="dh-tbl">
             <thead><tr><th>기계·기구 및 설비명</th><th className="q">수량</th><th className="x" /></tr></thead>
             <tbody>
               {cur.equips.map((row, i) => {
                 const b = equipBadge(row, curPrev?.equips)
-                const lq = ledgerQty(row.name)
+                const linked = eqLinked.has(nm(row.name))
                 return (
                   <tr key={i} className={row.qty > 0 ? '' : 'none'}>
                     <td>
                       <div className="dh-cell">
-                        <input value={row.name} placeholder="기계·기구·설비명"
-                          onChange={(e) => patch({ equips: cur.equips.map((r, j) => (j === i ? { ...r, name: e.target.value } : r)) })} />
+                        {linked ? <span className="dh-name">{row.name}</span> : (
+                          <input value={row.name} placeholder="기계·기구·설비명"
+                            onChange={(e) => patch({ equips: cur.equips.map((r, j) => (j === i ? { ...r, name: e.target.value } : r)) })} />
+                        )}
                         {b === 'changed' && <span className="dh-badge">변경</span>}
                         {b === 'new' && <span className="dh-badge new">신규</span>}
-                        {lq !== undefined && lq !== row.qty && (
-                          <button className="dh-sync" title="학교 대장의 수량으로 맞춥니다"
-                            onClick={() => patch({ equips: cur.equips.map((r, j) => (j === i ? { ...r, qty: lq } : r)) })}>대장 {lq}</button>
-                        )}
                       </div>
                     </td>
                     <td className="q">
-                      <input type="number" min={0} value={row.qty === 0 ? '' : row.qty} placeholder="–"
-                        onChange={(e) => patch({ equips: cur.equips.map((r, j) => (j === i ? { ...r, qty: Number(e.target.value) || 0 } : r)) })} />
+                      {linked ? <span className="dh-ro" title="수량은 학교 대장에서 고칩니다">{row.qty > 0 ? row.qty : '–'}</span> : (
+                        <input type="number" min={0} value={row.qty === 0 ? '' : row.qty} placeholder="–"
+                          onChange={(e) => patch({ equips: cur.equips.map((r, j) => (j === i ? { ...r, qty: Number(e.target.value) || 0 } : r)) })} />
+                      )}
                     </td>
                     <td className="x">
-                      <button title="삭제" onClick={() => patch({ equips: cur.equips.filter((_, j) => j !== i) })}><Trash2 size={12} /></button>
+                      {!linked && <button title="삭제" onClick={() => patch({ equips: cur.equips.filter((_, j) => j !== i) })}><Trash2 size={12} /></button>}
                     </td>
                   </tr>
                 )
@@ -283,44 +309,40 @@ export function DeptHazardInfo(p: {
           </table>
           </div>
           <button className="dh-add" onClick={() => patch({ equips: [...cur.equips, { name: '', qty: 1 }] })}><Plus size={12} /> 행 추가</button>
-          {equipSuggest.length > 0 && (
-            <div className="dh-sug">
-              <b>대장에 있으나 목록에 없는 것</b>
-              {equipSuggest.map((r) => (
-                <button key={r.name} onClick={() => patch({ equips: [...cur.equips, { name: r.name, qty: r.qty }] })}>+ {r.name}</button>
-              ))}
-              <button className="all" onClick={() => patch({ equips: [...cur.equips, ...equipSuggest.map((r) => ({ name: r.name, qty: r.qty }))] })}>모두 추가</button>
-            </div>
-          )}
         </div>
 
         <div className="dh-col">
-          <div className="dh-cap">유해화학물질 <span>학교 대장 MSDS에서 불러옴 · 취급 {cur.chems.filter((c) => c.handled).length}종</span></div>
+          <div className="dh-cap">유해화학물질 <span>취급 여부는 학교 대장 MSDS 연동 · 취급 {cur.chems.filter((c) => c.handled).length}종 / 전체 {cur.chems.length}종</span></div>
           <div className="dh-scroll">{/* [203] 두 표 높이를 맞추고 넘치면 표 안에서 스크롤 */}
           <table className="dh-tbl">
             <thead><tr><th>화학물질명</th><th className="q">취급여부</th><th className="x" /></tr></thead>
             <tbody>
               {cur.chems.map((row, i) => {
                 const b = chemBadge(row, curPrev?.chems)
+                const linked = chLinked.has(nm(row.name))
                 return (
                   <tr key={i} className={row.handled ? '' : 'none'}>
                     <td>
                       <div className="dh-cell">
-                        <input value={row.name} placeholder="화학물질명"
-                          onChange={(e) => patch({ chems: cur.chems.map((r, j) => (j === i ? { ...r, name: e.target.value } : r)) })} />
+                        {linked ? <span className="dh-name">{row.name}</span> : (
+                          <input value={row.name} placeholder="화학물질명"
+                            onChange={(e) => patch({ chems: cur.chems.map((r, j) => (j === i ? { ...r, name: e.target.value } : r)) })} />
+                        )}
                         {b === 'changed' && <span className="dh-badge">변경</span>}
                         {b === 'new' && <span className="dh-badge new">신규</span>}
                       </div>
                     </td>
                     <td className="q">
-                      <label className="dh-chk" title="취급 여부">
-                        <input type="checkbox" checked={row.handled}
-                          onChange={() => patch({ chems: cur.chems.map((r, j) => (j === i ? { ...r, handled: !r.handled } : r)) })} />
-                        <span>{row.handled ? 'V' : ''}</span>
-                      </label>
+                      {linked ? <span className="dh-ro" title="취급 여부는 학교 대장 MSDS에서 고칩니다">{row.handled ? 'V' : ''}</span> : (
+                        <label className="dh-chk" title="취급 여부">
+                          <input type="checkbox" checked={row.handled}
+                            onChange={() => patch({ chems: cur.chems.map((r, j) => (j === i ? { ...r, handled: !r.handled } : r)) })} />
+                          <span>{row.handled ? 'V' : ''}</span>
+                        </label>
+                      )}
                     </td>
                     <td className="x">
-                      <button title="삭제" onClick={() => patch({ chems: cur.chems.filter((_, j) => j !== i) })}><Trash2 size={12} /></button>
+                      {!linked && <button title="삭제" onClick={() => patch({ chems: cur.chems.filter((_, j) => j !== i) })}><Trash2 size={12} /></button>}
                     </td>
                   </tr>
                 )
@@ -330,15 +352,6 @@ export function DeptHazardInfo(p: {
           </table>
           </div>
           <button className="dh-add" onClick={() => patch({ chems: [...cur.chems, { name: '', handled: true }] })}><Plus size={12} /> 행 추가</button>
-          {msdsSuggest.length > 0 && (
-            <div className="dh-sug">
-              <b>{partLabel} 대장 MSDS에 있으나 목록에 없는 물질</b>
-              {msdsSuggest.map((x) => (
-                <button key={x.name} onClick={() => patch({ chems: [...cur.chems, { name: x.name, handled: x.handled }] })}>+ {x.name}</button>
-              ))}
-              <button className="all" onClick={() => patch({ chems: [...cur.chems, ...msdsSuggest.map((x) => ({ name: x.name, handled: x.handled }))] })}>모두 추가</button>
-            </div>
-          )}
           <div className="dh-note">「산업안전보건법」 제110·114조 — 취급 화학물질은 MSDS를 작성·게시해야 합니다.</div>
         </div>
       </div>

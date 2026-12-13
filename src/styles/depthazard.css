@@ -39,3 +39,7 @@
 .dh-scroll { max-height: 408px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; }
 .dh-scroll .dh-tbl { border: 0; border-radius: 0; overflow: visible; }
 .dh-scroll .dh-tbl th { position: sticky; top: 0; z-index: 1; }
+/* [214] 학교 대장과 이어진 행 — 이름·수량·취급은 읽기 전용(학교 대장에서 고침) */
+.dh-cell .dh-name { flex: 1; min-width: 0; padding: 6px 8px; font-size: 12.5px; color: var(--ink); }
+.dh-tbl .q .dh-ro { display: block; text-align: center; padding: 6px 4px; font-weight: 700; color: var(--ink); }
+.dh-tbl tr.none .dh-name, .dh-tbl tr.none .dh-ro { color: var(--muted); font-weight: 500; }
