@@ -242,6 +242,7 @@ type Draft = {
   cutN?: Record<string, number> // [095] 작업별 사진·설명 세트 수
   roster: Person[]
   plan: PlanRow[]
+  tiePick?: Record<string, string[]> // [231][233] 공정별 개선계획서에 쓸 작업(작업 키) — 없으면 총점 높은 순 최소 개수
   surveyId: string
   date: string
 }
@@ -295,6 +296,7 @@ export function MusculoReport() {
   const [shots, setShots] = useState<Record<string, Shot[]>>({})
   const [roster, setRoster] = useState<Person[]>([])
   const [plan, setPlan] = useState<PlanRow[]>([])
+  const [tiePick, setTiePick] = useState<Record<string, string[]>>({}) // [231]
   // [089] 단계 탭 — 선택된 섹션만 표시 (위험성평가 보고서 작성 [017]과 동일 UX). display 전환이라 입력 상태·사진은 유지됨
   const [step, setStep] = useState(1)
   const [printOpen, setPrintOpen] = useState(false) // [105] 보고서 인쇄 미리보기
@@ -406,7 +408,7 @@ export function MusculoReport() {
         } catch { /* 서버 프리필 실패는 무시 — 로컬 초안으로 계속 */ }
         if (!alive) return
         setParts(d.parts); setChk(d.chk); setAb(d.ab); setHz(d.hz); setCaps(d.caps)
-        setShots(d.shots); setCutN(d.cutN ?? {}); setRoster(roster); setPlan(d.plan); setSurveyId(d.surveyId); setDate(d.date)
+        setShots(d.shots); setCutN(d.cutN ?? {}); setRoster(roster); setPlan(d.plan); setTiePick(d.tiePick ?? {}); setSurveyId(d.surveyId); setDate(d.date)
         setSyOpen(-1); setFormIdx(-1); setForm(null); setSubLog([])
         setHydrated(true)
       })
@@ -419,7 +421,7 @@ export function MusculoReport() {
     for (const [k, list] of Object.entries(shots)) meta[k] = list.map((s) => ({ name: s.name, cap: s.cap, url: s.url }))
     // omrB64(스캔 원본)는 용량이 커 초안에서 제외 — 파일명 메타(omrFile)만 보존
     const slim = roster.map(({ omrB64: _omit, ...p }) => p)
-    return { parts, chk, ab, hz, caps, shots: meta, cutN, roster: slim, plan, surveyId, date }
+    return { parts, chk, ab, hz, caps, shots: meta, cutN, roster: slim, plan, tiePick, surveyId, date }
   }
 
   useEffect(() => {
@@ -427,7 +429,7 @@ export function MusculoReport() {
     // [106] 사진 dataURL 포함으로 용량 초과 가능 — 초과 시 자동 저장만 생략(작업은 계속)
     try { localStorage.setItem(DRAFT_KEY + sid, JSON.stringify(buildDraft())) } catch { /* quota 초과 */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [parts, chk, ab, hz, caps, shots, roster, plan, surveyId, date, sid, hydrated])
+  }, [parts, chk, ab, hz, caps, shots, roster, plan, tiePick, surveyId, date, sid, hydrated])
 
   function saveDraft() {
     if (!sid) return
@@ -728,21 +730,33 @@ export function MusculoReport() {
   }
 
   /* ---- 6. 개선계획서 ---- */
-  // 개선대상 = 총점(A×B) 12점 이상인 작업 중 점수 상위 2개(발주처 확인 기준).
-  // SYNC: app work_condition_screen.dart _targets(_kTargetTopN=2)
-  const improveTargets = (() => {
-    const scored: { k: string; t: number }[] = []
-    for (const p of activeParts) {
-      for (const j of p.jobs) {
-        const k = `${p.key}-${j}`
-        const [A, Bv] = ab[k] || [3, 3]
-        const t = A * Bv
-        if (t >= 12) scored.push({ k, t })
-      }
+  // [230][233] 개선대상 = 공정별로 점검자가 고른 작업 — 급식(조리)은 2개 이상, 시설·미화·통학·당직은 1개 이상(최대 제한 없음).
+  //       고르기 전에는 총점(A×B)이 높은 순으로 최소 개수만큼 미리 골라 둔다(같은 점수면 위쪽 작업 먼저).
+  //       현장앱 work_condition_screen.dart _targets 도 같은 규칙으로 맞춰야 함
+  const minOf = (p: PartDef) => (p.api === 'catering' || p.key === '급식' ? 2 : 1)
+  const scoredOf = (p: PartDef) => p.jobs.map((j, i) => {
+    const k = `${p.key}-${j}`
+    const [A, Bv] = ab[k] || [3, 3]
+    return { k, job: j, t: A * Bv, i }
+  })
+  const pickOf = (p: PartDef): string[] => {
+    const valid = new Set(p.jobs.map((j) => `${p.key}-${j}`))
+    const saved = (tiePick[p.key] ?? []).filter((k) => valid.has(k))
+    const order = [...scoredOf(p)].sort((a, b) => b.t - a.t || a.i - b.i).map((x) => x.k)
+    const base = tiePick[p.key] ? saved : []
+    // 최소 개수보다 적으면 총점 높은 순으로 채움
+    for (const k of order) { if (base.length >= minOf(p)) break; if (!base.includes(k)) base.push(k) }
+    return base
+  }
+  const improveTargets = new Set(activeParts.flatMap((p) => pickOf(p)))
+  function togglePick(p: PartDef, k: string) {
+    const cur = pickOf(p)
+    if (cur.includes(k) && cur.length <= Math.min(minOf(p), p.jobs.length)) {
+      window.alert(`${p.name}은(는) 최소 ${minOf(p)}개를 골라야 합니다.`)
+      return
     }
-    scored.sort((a, b) => b.t - a.t)
-    return new Set(scored.slice(0, 2).map((s) => s.k))
-  })()
+    setTiePick((m) => ({ ...m, [p.key]: cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k] }))
+  }
 
   function autoPlan() {
     const out: PlanRow[] = []
@@ -981,7 +995,7 @@ export function MusculoReport() {
       <div className="mur-sec" id="mur-s2" style={{ display: step === 2 ? undefined : 'none' }}>
         <div className="mur-ch">
           <span className="num">2</span><h3>작업조건 조사</h3>
-          <div className="r">2단계 · 작업별 작업부하 및 작업빈도 (근로자 면담)</div>
+          <div className="r">2단계 · 작업별 작업부하 및 작업빈도 (근로자 면담) · 개선계획서 작성 대상은 6단계에서 고름(급식 2개 이상·그 외 1개 이상)</div>
         </div>
         <div className="mur-scale">
           <table>
@@ -1367,15 +1381,36 @@ export function MusculoReport() {
         <div className="mur-ch">
           <span className="num">6</span><h3>작업환경 개선계획서</h3>
           <div className="r">
-            총점 12점 이상 중 상위 2개 작업과 통증호소자를 근거로 개선계획을 세웁니다
+            고른 작업(급식 2개 이상·그 외 1개 이상)과 통증호소자를 근거로 개선계획을 세웁니다
             <button className="mur-btn-sm" onClick={autoPlan}>개선 대상 자동 구성</button>
             <button className="mur-btn-sm" onClick={() => setPlan((r) => [...r, { src: '수동', part: '', target: '', problem: '', measure: '', due: '', owner: '' }])}>
               <Plus size={12} /> 행 추가
             </button>
           </div>
         </div>
+        {/* [233] 개선계획서에 쓸 작업 고르기 — 급식 2개 이상, 그 외 공정 1개 이상(총점 높은 순으로 미리 골라 둠) */}
+        {activeParts.length > 0 && (
+          <div className="mur-tie">
+            <b>개선계획서에 쓸 작업 — 급식은 2개 이상, 시설·미화·통학·당직은 1개 이상 고르세요</b>
+            {activeParts.map((p) => {
+              const picked = pickOf(p)
+              return (
+                <div key={p.key} className="mur-tie-row">
+                  <span className="pn">{p.name}</span>
+                  <span className="hint">{picked.length}개 선택 · 최소 {minOf(p)}개</span>
+                  {[...scoredOf(p)].sort((a, b) => b.t - a.t || a.i - b.i).map((x) => (
+                    <label key={x.k} className={'mur-tie-chip' + (picked.includes(x.k) ? ' on' : '')}>
+                      <input type="checkbox" checked={picked.includes(x.k)} onChange={() => togglePick(p, x.k)} /> {x.job} <span className="sc">{x.t}점</span>
+                    </label>
+                  ))}
+                </div>
+              )
+            })}
+            <span className="hint">총점이 높은 작업이 앞에 오고, 처음에는 최소 개수만큼 미리 골라 둡니다. 고른 뒤 「개선 대상 자동 구성」을 누르면 반영됩니다.</span>
+          </div>
+        )}
         {plan.length === 0 ? (
-          <div className="mur-noitem">「개선 대상 자동 구성」을 누르면 작업조건 조사(총점 12점 이상 중 상위 2개)와 증상조사표(통증호소자) 결과에서 개선 대상을 자동으로 추려 채웁니다.</div>
+          <div className="mur-noitem">「개선 대상 자동 구성」을 누르면 작업조건 조사에서 고른 작업(급식 2개 이상·그 외 1개 이상)과 증상조사표(통증호소자) 결과에서 개선 대상을 자동으로 추려 채웁니다.</div>
         ) : (
           <table className="mur-plan">
             <thead>
