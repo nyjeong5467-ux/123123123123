@@ -78,13 +78,20 @@ export function InspectionSheetBody({ sheet }: { sheet: SheetData }) {
   // [191] 담당자(주확인자) 칸은 결재선의 같은 직책 서명 이미지를 먼저 쓴다 — 서명을 고쳐 다시 제출하면 결재선 서명만
   //       새 것으로 바뀌고 주서명은 옛 것(점 하나)으로 남아, 제대로 된 서명이 있는데도 칸이 빈 것처럼 나왔다(담양금성중 11-26).
   const primaryTitle = cells[primary]?.title
-  const primaryLine = approvalLines.find((ln) => {
-    const t = customTitles.length && line.some((c) => c.title === (ln.title || '').trim()) ? (ln.title || '').trim() : titleFor({ name: sheet.schoolName }, ln.title || '')
-    return t === primaryTitle && (ln.image_ref || ln.image_data)
+  const lineTitle = (ln: { title?: string | null }) =>
+    customTitles.length && line.some((c) => c.title === (ln.title || '').trim()) ? (ln.title || '').trim() : titleFor({ name: sheet.schoolName }, ln.title || '')
+  const primaryLine = approvalLines.find((ln) => lineTitle(ln) === primaryTitle && (ln.image_ref || ln.image_data))
+  // [234] 주서명(현장앱이 처음 서명한 사람을 주서명으로 보냄)이 결재선에서 다른 직책(행정실장·교장 등)의 서명이면
+  //       담당자 칸에 넣지 않는다 — 담당자를 거치지 않고 행정실장이 바로 서명하면 그 서명이 담당자 칸에도 찍히던 문제.
+  //       서명한 사람은 자기 직책 칸에만 들어간다.
+  const signedAsOther = approvalLines.some((ln) => {
+    const t = lineTitle(ln)
+    if (!t || t === '확인자' || t === primaryTitle) return false
+    return (!!finalSigner && (ln.signer || '').trim() === finalSigner.trim()) || (!!signImageRef && ln.image_ref === signImageRef)
   })
   if (primaryLine) {
-    cells[primary] = { ...cells[primary], name: finalSigner || primaryLine.signer || '', imageRef: primaryLine.image_ref || null, imageData: primaryLine.image_data || null }
-  } else if (finalSigner || signImageRef || mainSig?.image_data) {
+    cells[primary] = { ...cells[primary], name: (signedAsOther ? '' : finalSigner) || primaryLine.signer || '', imageRef: primaryLine.image_ref || null, imageData: primaryLine.image_data || null }
+  } else if (!signedAsOther && (finalSigner || signImageRef || mainSig?.image_data)) {
     cells[primary] = { ...cells[primary], name: finalSigner, imageRef: signImageRef || null, imageData: mainSig?.image_data || null }
   }
   let firstSigned = true
@@ -92,7 +99,7 @@ export function InspectionSheetBody({ sheet }: { sheet: SheetData }) {
     if (!ln0.signer && !ln0.image_ref && !ln0.image_data) continue
     const isFirst = firstSigned
     firstSigned = false
-    const ln = { ...ln0, title: customTitles.length && line.some((c) => c.title === (ln0.title || '').trim()) ? (ln0.title || '').trim() : titleFor({ name: sheet.schoolName }, ln0.title || '') } // [126] 기관: 행정실장→팀장·교장→과장 ([178] 바꾼 직책은 그대로)
+    const ln = { ...ln0, title: lineTitle(ln0) } // [126] 기관: 행정실장→팀장·교장→과장 ([178] 바꾼 직책은 그대로)
     const cell = { title: ln.title, name: ln.signer || '', imageRef: ln.image_ref || null, imageData: ln.image_data || null }
     // [129] 직책 없이 '확인자'로만 들어온 서명(현장앱 주서명 사본)은 별도 '확인자' 칸을 만들지 않는다 —
     //       담당자(주확인자) 칸이 비어 있을 때만 그 칸에 넣고, 이미 서명이 있으면 중복이므로 버린다.
@@ -104,7 +111,7 @@ export function InspectionSheetBody({ sheet }: { sheet: SheetData }) {
       if (pc && !(pc.name || pc.imageRef || pc.imageData)) cells[primary] = { ...cell, title: pc.title }
       continue
     }
-    const k = cells.findIndex((c, i) => c.title === ln.title && !(c.name || c.imageRef || c.imageData) && !(i === primary && finalSigner))
+    const k = cells.findIndex((c, i) => c.title === ln.title && !(c.name || c.imageRef || c.imageData) && !(i === primary && finalSigner && !signedAsOther))
     if (k >= 0) cells[k] = cell
     else if (!cells.some((c) => c.title === cell.title)) cells.push(cell) // 확인자 라인에 없는 직책의 서명은 유실 없이 칸 추가
   }

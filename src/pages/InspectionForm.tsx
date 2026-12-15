@@ -276,7 +276,7 @@ export function InspectionForm() {
     setPastVisits([]); setHistOpen(false)
     setSigned(false); setExtraConf([]); setDoneAll(false); setMailOpen(false); setSubmitErr(''); setPrevVals({}); setLoadErr('')
     setRecvSigs({}); setRecvLines([]); setEduSuccessIds([])
-    setSignImage(''); setSignStrokes(null); setPadOpen(false)
+    setSignImage(''); setSignStrokes(null); setPadOpen(false); setSigTouched(false)
     if (!sid) return
     let alive = true
     api<Ledger>(`/schools/${sid}/ledger`)
@@ -353,6 +353,16 @@ export function InspectionForm() {
               const extra = resolveExtra(r.doc?.[sid], ids, date)
               if (!extra) return
               setRecvLines(extra.approval_lines ?? [])
+              // [234] 주서명이 결재선의 다른 직책(행정실장·교장 등) 서명이면 담당자(주확인자)로 채우지 않는다
+              const mainRef = targets.flatMap((t) => t.signatures ?? []).map((s) => s.image_ref || '').find(Boolean) || ''
+              const isOther = (who: string) => !!who && (extra.approval_lines ?? []).some((ln) => {
+                const t = (ln.title || '').trim()
+                return !!t && t !== '확인자' && ((ln.signer || '').trim() === who.trim() || (!!mainRef && ln.image_ref === mainRef))
+              })
+              if (firstSigner && isOther(firstSigner)) {
+                setSignerName((v) => (v === firstSigner ? '' : v))
+                setSigned(false)
+              }
               // 사진대지 — 앱 사진(라벨 키: 급식/통학/시설/미화/당직 = PARTDEF label과 동일)을 슬롯에 프리필
               if (extra.photos && Object.keys(extra.photos).length) setPhotos((p) => ({ ...extra.photos, ...p }))
               if (extra.etc) setEtc((v) => v || extra.etc)
@@ -369,7 +379,7 @@ export function InspectionForm() {
                 extra.approval_titles.forEach((st, i) => { if (st?.title) t[i] = st.title })
                 setTitleEdits(t)
               }
-              if (extra.signer) { setSignerName((v) => v || extra.signer); setSigned(true) }
+              if (extra.signer && !isOther(extra.signer)) { setSignerName((v) => v || extra.signer); setSigned(true) }
             })
             .catch(() => { /* 부가정보 없으면 기본 폼 */ })
         }
@@ -613,6 +623,12 @@ export function InspectionForm() {
     .map((c) => ({ title: ((titleEdits[c.step] ?? '').trim() || c.title), signer: c.name.trim(), image_ref: '', image_data: c.image || null }))
   // [126] 수신 확인자 직책도 학교/기관 규칙으로 표시(기관: 행정실장→팀장·교장→과장)
   const recvShown = recvLines.map((l) => ({ ...l, title: titleFor({ name: schoolName }, l.title || '') }))
+  // [234] 주서명이 결재선의 다른 직책 서명과 같으면 '확인자(담당자)'로 따로 표시하지 않음
+  const mainRecvSigner = Object.values(recvSigs).flat().map((s) => s.signer || '').find(Boolean) || ''
+  const mainIsOther = recvLines.some((ln) => {
+    const t = (ln.title || '').trim()
+    return !!t && t !== '확인자' && ((!!mainRecvSigner && (ln.signer || '').trim() === mainRecvSigner.trim()) || (!!mainRecvSigRef && ln.image_ref === mainRecvSigRef))
+  })
   const mergedLines = [...recvShown.filter((l) => !webLines.some((w) => w.title === l.title)), ...webLines]
   const baseLine = approval.length ? approval : defaultApproval({ name: schoolName }) // [123]
   // [178] 이 점검표에서 바꾼 직책을 반영한 확인자 줄 — 화면·보기·PDF 결재란 칸 제목에 사용(교육청 서명 전송은 그대로)
@@ -636,7 +652,9 @@ export function InspectionForm() {
           return { code, label: question.split('||')[0], result: a ? RES_API[a] : null, remark }
         }),
         // 수신된 서명(이미지 경로 포함)이 있으면 그대로 — 없으면 웹 입력 서명 [서명·사진 출력 수정]
-        signatures: recvSigs[d.key]?.length
+        // [235] 담당자 이름·서명을 이 화면에서 바꿨으면(sigTouched) 예전 수신 서명(예: 김담당)을 쓰지 않는다 —
+        //       담당자를 비워 두고 행정실장만 서명했는데 PDF 담당자 칸에 예전 서명자가 찍히던 문제.
+        signatures: !sigTouched && recvSigs[d.key]?.length
           ? recvSigs[d.key]
           : signed && signerName.trim() ? [{ signer: signerName.trim(), signed_at: today, image_data: signImage || null }] : [], // [120] 웹 서명패드 이미지 → 메일 PDF 결재란
       })),
@@ -755,9 +773,15 @@ export function InspectionForm() {
       setProgIf({ done: 0, total: 0, label: '', phase: 'err', msg: '점검대상 파트가 없습니다 — 점검대상을 먼저 선택하세요' })
       return
     }
-    if (!signerName.trim() || !signed) {
-      setSubmitErr('확인자(담당자) 성명을 입력하고 서명해 주세요.')
-      setProgIf({ done: 0, total: 0, label: '', phase: 'err', msg: '확인자(담당자) 성명 입력 + 서명 후 업로드하세요' })
+    // [236] 담당자(주확인자) 서명 없이 행정실장·교장 등만 서명한 경우 — 전남교육청 업로드는 담당자 서명이
+    //       있어야 하므로 막고, [저장]만 허용한다(서명 호출·교육청 전송 대기 없이 저장).
+    const noMain = !signerName.trim() || !signed
+    const otherSigned = extraConf.some((c) => c.signed && c.name.trim())
+    if (noMain && (viaUpload || !otherSigned)) {
+      setSubmitErr(viaUpload && otherSigned
+        ? '전남교육청 업로드는 담당자(확인자) 서명이 있어야 합니다. 행정실장·교장만 서명한 점검표는 [저장]만 할 수 있습니다.'
+        : '확인자(담당자) 성명을 입력하고 서명해 주세요. (행정실장·교장만 서명하면 [저장]만 가능합니다)')
+      setProgIf({ done: 0, total: 0, label: '', phase: 'err', msg: viaUpload && otherSigned ? '담당자 서명이 없어 교육청 업로드 불가 — [저장]만 가능합니다' : '확인자(담당자) 성명 입력 + 서명 후 업로드하세요' })
       return
     }
     setBusy(true)
@@ -824,7 +848,7 @@ export function InspectionForm() {
           // [162] 이미 서명·제출된 점검표의 수정 — 재서명·재제출하면 서명일·제출일(=목록의 점검일)이
           //       수정한 날로 바뀌므로, 서명을 새로 한 경우에만 서명하고 제출은 다시 하지 않는다.
           const es = editState[created.id]
-          const needSign = !es || !es.signed || sigTouched
+          const needSign = !noMain && (!es || !es.signed || sigTouched) // [236] 담당자 서명 없으면 서명 호출 생략
           // [163 보완] 사립도 제출은 한다 — 제출은 교육청 전송과 별개(이력·이행점검·메일 처리의 기준).
           //           백엔드 submit 이 사립이면 전송 대기(pending) 대신 '전송 불필요'로 기록하므로 교육청에 올라가지 않는다.
           const needSubmit = !es || !es.submitted
@@ -853,10 +877,11 @@ export function InspectionForm() {
           } else {
           // 첫 제출은 [저장]이어도 종전처럼 교육청 전송 대기에 올린다(사립은 서버가 '전송 불필요'로 처리).
           // 저장만 하고 대기열에 안 오르면 '못 올라간 점검'이 조용히 쌓인다(2026-12-03 운영 판단).
+          // [236] 담당자 서명 없는 저장은 교육청 전송 대기에 올리지 않는다(eduoffice:false)
           const sub = await api<{ status: string; eduoffice: string | null }>(`/inspections/${created.id}/submit`,
-            { method: 'POST' })
+            noMain ? { method: 'POST', body: JSON.stringify({ eduoffice: false }) } : { method: 'POST' })
           usedIds.push(created.id)
-          setStatus(d.label, 'done', sub.eduoffice === 'pending' ? '제출 완료 · 교육청 전송 대기' : isPrivateSchool ? '제출 완료 (사립 · 교육청 업로드 제외)' : upload ? '제출 완료' : '저장 완료 (교육청 미전송)')
+          setStatus(d.label, 'done', noMain ? '저장 완료 (담당자 서명 없음 · 교육청 업로드 불가)' : sub.eduoffice === 'pending' ? '제출 완료 · 교육청 전송 대기' : isPrivateSchool ? '제출 완료 (사립 · 교육청 업로드 제외)' : upload ? '제출 완료' : '저장 완료 (교육청 미전송)')
           }
         }
       } catch (e) {
@@ -878,7 +903,7 @@ export function InspectionForm() {
       }
       // 전송완료(success) 건 수정 — '교육청에도 반영'(기본 켬)이거나 업로드 버튼이면 확인창 없이 재전송 등록 [F-2]
       const affected = usedIds.filter((id) => eduSuccessIds.includes(id))
-      const resendIds = !isPrivateSchool && (upload || eduReflect) ? affected : []
+      const resendIds = !isPrivateSchool && !noMain && (upload || eduReflect) ? affected : []
       const toQueue = [...queueIds, ...resendIds.filter((id) => !queueIds.includes(id))]
       let queueErr = ''
       for (const id of toQueue) {
@@ -892,6 +917,8 @@ export function InspectionForm() {
         setSubmitErr(`점검표는 저장됐지만 교육청 업로드 등록 실패: ${queueErr} — 점검 현황 상세에서 [교육청 업로드]로 다시 시도하세요.`)
       } else if (resendIds.length) {
         setDraftNote('교육청 재전송 대기 등록 — 봇이 교육청의 기존 기록을 수정합니다')
+      } else if (!viaUpload && noMain) {
+        setDraftNote('저장 완료 — 담당자 서명이 없어 전남교육청에는 올릴 수 없습니다(담당자 서명 후 업로드)')
       } else if (!viaUpload) {
         setDraftNote(affected.length
           ? '수정 저장 완료 — 교육청에는 반영하지 않았습니다(필요하면 [전남교육청 업로드])'
@@ -1233,7 +1260,7 @@ export function InspectionForm() {
 
       {/* 확인자 */}
       <div className="insf-fset">
-        <div className="insf-ch"><i className="insf-sq" /><h3>확인자</h3><div className="r">서명 후 제출할 수 있습니다</div></div>
+        <div className="insf-ch"><i className="insf-sq" /><h3>확인자</h3><div className="r">담당자 서명이 있어야 전남교육청 업로드 · 행정실장·교장만 서명하면 저장만 가능</div></div>
         <div className="insf-sign">
           <label className="field">
             <TitleEdit value={confLine[confPrimary]?.title || '담당자'} orig={baseLine[confPrimary]?.title || '담당자'}
@@ -1323,7 +1350,7 @@ export function InspectionForm() {
           <div style={{ marginTop: 12, borderTop: '1px solid var(--line-2, #eee)', paddingTop: 12 }}>
             <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 8 }}>수신된 서명 <span style={{ fontWeight: 500, color: 'var(--muted)', fontSize: 12 }}>현장앱 제출분 — 저장 시 그대로 유지됩니다</span></div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, alignItems: 'flex-end' }}>
-              {mainRecvSigRef && (
+              {mainRecvSigRef && !mainIsOther && !sigTouched && (
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3 }}>
                   <SignImage refPath={mainRecvSigRef} />
                   <span style={{ fontSize: 12, color: 'var(--muted, #888)' }}>확인자(담당자){signerName ? ` · ${signerName}` : ''}</span>
@@ -1423,6 +1450,7 @@ export function InspectionForm() {
           {/* 임시저장 버튼은 상단 헤더에만 — 하단 중복 버튼 제거 [061] */}
           {/* 업로드 버튼 자체가 진행형 — 게이지·성공·실패를 버튼에 내장(팝업 제거) [G-8 웹] */}
           {(() => {
+            const noMainSign = !signerName.trim() || !signed // [236]
             const phase = prog?.phase
             const pct = prog ? (phase === 'done' ? 100 : Math.round((prog.done / Math.max(1, prog.total)) * 100)) : 0
             const isRun = phase === 'run'
@@ -1433,7 +1461,7 @@ export function InspectionForm() {
                 className="btn btn-primary"
                 disabled={(!isErr && busy) || !ledger}
                 onClick={isErr ? () => setProg(null) : () => void submitAll(true)}
-                title={isErr ? (prog?.msg || '실패 — 눌러서 초기화 후 다시 시도') : isRun ? prog?.msg : undefined}
+                title={isErr ? (prog?.msg || '실패 — 눌러서 초기화 후 다시 시도') : isRun ? prog?.msg : noMainSign ? '담당자(확인자) 서명이 있어야 전남교육청에 올릴 수 있습니다' : undefined}
                 style={{
                   position: 'relative', overflow: 'hidden', minWidth: 168,
                   ...(isDone ? { background: 'var(--ok-ink,#1b7a44)', borderColor: 'var(--ok-ink,#1b7a44)' } : {}),

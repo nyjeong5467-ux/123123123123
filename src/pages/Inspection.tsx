@@ -479,6 +479,7 @@ export function Inspection() {
   // SUCCESS→PENDING 재대기열: 봇이 교육청 사이트의 기존 건을 수정 업로드한다(F-2).
   async function resendEduoffice(id: string, schoolId: string) {
     if (!id || resendBusy) return
+    if (!detail?.signatures?.some((g) => (g.signer || '').trim())) { window.alert('담당자(확인자) 서명이 없는 점검표는 전남교육청에 올릴 수 없습니다. 담당자 서명 후 업로드하세요.'); return } // [236]
     if (schools.find((x) => x.id === schoolId)?.is_private) { window.alert('사립학교입니다. 교육청 업로드를 할 수 없습니다.'); return } // [163]
     if (!window.confirm('이미 교육청에 전송된 점검입니다. 수정 내용을 교육청에 재전송(기존 건 수정)할까요?')) return
     setResendBusy(true)
@@ -500,6 +501,7 @@ export function Inspection() {
   // 권한·배정 학교 검사(ensure_field_scope)는 그대로이고, 사립학교는 대상 아님(기존 규칙).
   async function uploadEduoffice(id: string, schoolId: string) {
     if (!id || resendBusy) return
+    if (!detail?.signatures?.some((g) => (g.signer || '').trim())) { window.alert('담당자(확인자) 서명이 없는 점검표는 전남교육청에 올릴 수 없습니다. 담당자 서명 후 업로드하세요.'); return } // [236]
     if (schools.find((x) => x.id === schoolId)?.is_private) { window.alert('사립학교입니다. 교육청 업로드를 할 수 없습니다.'); return } // [163]
     setResendBusy(true)
     try {
