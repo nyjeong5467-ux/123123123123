@@ -10,12 +10,13 @@ import { downloadCsv } from '../../lib/csv'
 import {
   type ActEvent, type ConsentRow, type DailyRes, type RangeRow, type SchoolStat, type UserDay,
   ADMIN_ROLES, KIND_ORDER, SAVE_KINDS, addDays, addMonths, cached, dateOfIso, daysBetween, describeError, deviceLabelOf, deviceText,
-  evDate, evTime, fetchConsents, fetchDaily, fetchDailyMany, fetchEventsRes, fetchEventsMany, fetchRange, fmtDateTime, fmtDist,
+  evDate, evTime, fetchCompletions, fetchConsents, fetchDaily, fetchDailyMany, fetchEventsRes, fetchEventsMany, fetchRange, fmtDateTime, fmtDist,
   fmtKoDate, fmtMD, fmtMDw, fmtTime, hm, isNotFound, isWeekend, kindLabel, monthDays, monthOf, n0, pct, roleLabel, shortDevice,
   sumSaves, timeMinutes, todayKst, useAsync, useDeviceLabels, userOnsite, weekDays, DOW, summarizeEvents, getLedgerDetail, setLedgerDetail,
 } from './data'
 import { MiniMap } from './MiniMap'
 import { schoolLabel } from '../../lib/schoolLabel'
+import { type DayKm, loadMonthKm, sumKm } from './mileage'
 
 // ── 드릴다운 요청(셸이 탭으로 바꿔 연다) ──
 export type OpenReq =
@@ -386,9 +387,9 @@ export function WeekPanel({ st, setSt, open }: PanelProps) {
 }
 
 // ═══════════════ 3. 월간 요약 ═══════════════
-type MonthUser = { login_id: string; name: string; role: string; days: number; schools: number; saves: number; events: number; lastDate: string; lastAt: string | null; lastHm: string | null; onsiteYes: number; onsiteNo: number }
+type MonthUser = { login_id: string; name: string; role: string; km?: number; days: number; schools: number; saves: number; events: number; lastDate: string; lastAt: string | null; lastHm: string | null; onsiteYes: number; onsiteNo: number }
 const MONTH_ACC: Acc<MonthUser> = {
-  name: (u) => u.name, role: (u) => roleLabel(u.role), days: (u) => u.days, schools: (u) => u.schools, saves: (u) => u.saves,
+  name: (u) => u.name, role: (u) => roleLabel(u.role), km: (u) => u.km ?? -1, days: (u) => u.days, schools: (u) => u.schools, saves: (u) => u.saves,
   events: (u) => u.events, last: (u) => u.lastDate + ' ' + hm(u.lastHm, u.lastAt), onsite: (u) => u.onsiteYes + u.onsiteNo > 0 ? u.onsiteYes / (u.onsiteYes + u.onsiteNo) : -1,
 }
 export function MonthPanel({ st, setSt, open }: PanelProps) {
@@ -397,6 +398,9 @@ export function MonthPanel({ st, setSt, open }: PanelProps) {
   const q = st.q || ''
   const all = useMemo(() => monthDays(ym).filter((d) => d <= today), [ym, today])
   const { data, loading, error, reload } = useAsync(() => loadActiveDays(all[0], all[all.length - 1]), [ym, all.length])
+  // [237] 평일 이동 거리 — 학교 완료 기록 + 이동 경로로 계산(표와 따로 불러와 표 표시를 막지 않음)
+  const kmQ = useAsync(() => fetchCompletions(all[0], all[all.length - 1]).then((c) => loadMonthKm(all, c, today)), [ym, all.length])
+  const [kmOpen, setKmOpen] = useState('')
 
   const users = useMemo<MonthUser[]>(() => {
     const m = new Map<string, MonthUser>()
@@ -419,8 +423,9 @@ export function MonthPanel({ st, setSt, open }: PanelProps) {
       schoolSets.set(u.login_id, set)
     }
     const k = q.trim().toLowerCase()
+    for (const u of m.values()) if (kmQ.data) u.km = kmQ.data.byUser.has(u.login_id) ? sumKm(kmQ.data.byUser.get(u.login_id)) : undefined
     return [...m.values()].filter((u) => !k || u.name.toLowerCase().includes(k) || u.login_id.toLowerCase().includes(k))
-  }, [data, q])
+  }, [data, q, kmQ.data])
   const { rows, s } = useSort(users, MONTH_ACC, { key: 'days', dir: 'desc' })
   const activeDays = data ? new Set((data.range || []).filter((r) => (r.events || 0) > 0).map((r) => r.date)).size : 0
   const [y, mo] = ym.split('-')
@@ -437,9 +442,11 @@ export function MonthPanel({ st, setSt, open }: PanelProps) {
           <button type="button" className="act-ibtn" onClick={() => setSt({ ym: addMonths(ym, 1) })} title="다음 달" disabled={addMonths(ym, 1) > monthOf(today)}><ChevronRight size={16} /></button>
           <button type="button" className="act-today" onClick={() => setSt({ ym: monthOf(today) })}>이번 달</button>
         </div>
-        <div className="bws-tools" style={{ margin: 0 }}><Reload onClick={reload} loading={loading} /></div>
+        <div className="bws-tools" style={{ margin: 0 }}><Reload onClick={() => { reload(); kmQ.reload() }} loading={loading} /></div>
         <SearchBox value={q} onChange={(v) => setSt({ q: v })} placeholder="이름·아이디 검색" />
       </div>
+      <div className="act-kmrule">이동 거리: 월~금 중 학교 점검한 날 · 09:00 ~ 16:30 이동 경로 기준 · 점검이 없거나 이동 경로가 없는 날은 제외
+        {kmQ.data?.noTrack && <b> — 이 달은 받은 이동 경로가 없습니다(위치 동의·앱 위치 전송 확인)</b>}</div>
       {loading && <Msg kind="load">월간 집계 중… (활동 있는 날짜별로 일일 자료를 합산합니다)</Msg>}
       {!loading && error != null && <Msg kind="err">{describeError(error)}</Msg>}
       {!loading && !error && data?.error != null && <Msg kind="err">일부 날짜를 불러오지 못했습니다: {describeError(data.error)}</Msg>}
@@ -452,6 +459,7 @@ export function MonthPanel({ st, setSt, open }: PanelProps) {
               <thead><tr>
                 <Th k="name" label="이름 · 역할" s={s} />
                 <Th k="days" label="활동일" s={s} num />
+                <Th k="km" label="이동 거리(평일)" s={s} num />
                 <Th k="schools" label="학교 수" s={s} num />
                 <Th k="saves" label="저장·제출" s={s} num />
                 <Th k="events" label="이벤트" s={s} num />
@@ -461,23 +469,63 @@ export function MonthPanel({ st, setSt, open }: PanelProps) {
               <tbody>
                 {rows.map((u) => {
                   const r = pct(u.onsiteYes, u.onsiteYes + u.onsiteNo)
-                  return (
-                    <tr key={u.login_id} className="act-row" onClick={() => open({ kind: 'user', login_id: u.login_id, name: u.name, date: u.lastDate })}>
+                  const kd = kmQ.data?.byUser.get(u.login_id)
+                  const isOpen = kmOpen === u.login_id
+                  return [
+                    <tr key={u.login_id} className={'act-row' + (isOpen ? ' act-km-open' : '')} onClick={() => open({ kind: 'user', login_id: u.login_id, name: u.name, date: u.lastDate })}>
                       <td className="act-name"><b>{u.name}</b><span className="r">{roleLabel(u.role)} · {u.login_id}</span></td>
                       <td className="num">{u.days}<small className="muted"> / {all.length}</small></td>
+                      <td className="num">
+                        {kmQ.loading ? <span className="muted">…</span>
+                          : kd?.length
+                            ? <button type="button" className="act-kmbtn" title="일일 이동 거리 보기"
+                                onClick={(e) => { e.stopPropagation(); setKmOpen(isOpen ? '' : u.login_id) }}>
+                                {u.km?.toFixed(1)} km <ChevronRight size={13} style={{ transform: isOpen ? 'rotate(90deg)' : undefined }} />
+                              </button>
+                            : <span className="muted">—</span>}
+                      </td>
                       <td className="num">{u.schools}</td>
                       <td className="num">{u.saves}</td>
                       <td className="num">{n0(u.events)}</td>
                       <td className="c">{r === null ? <span className="act-mark na">—</span> : <span className={'act-mark ' + (r >= 80 ? 'yes' : 'no')}>{r}%</span>}</td>
                       <td className="act-last"><b>{fmtMDw(u.lastDate)}</b><span>{hm(u.lastHm, u.lastAt)}</span></td>
-                    </tr>
-                  )
+                    </tr>,
+                    isOpen && kd ? (
+                      <tr key={u.login_id + ':km'} className="act-km-sub">
+                        <td colSpan={8}><DailyKm name={u.name} days={kd} /></td>
+                      </tr>
+                    ) : null,
+                  ]
                 })}
               </tbody>
             </table>
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+// [237] 개인 일일 이동 거리(월간 요약에서 펼침)
+function DailyKm({ name, days }: { name: string; days: DayKm[] }) {
+  const total = sumKm(days)
+  const max = Math.max(1, ...days.map((d) => d.km))
+  return (
+    <div className="act-km-days">
+      <div className="act-km-head"><b>{name}</b> 일일 이동 거리 · {days.length}일 · 합계 <b>{total.toFixed(1)} km</b> · 하루 평균 {(total / days.length).toFixed(1)} km</div>
+      <table className="tbl act-km-tbl">
+        <thead><tr><th>날짜</th><th>위치 기록(09:00~16:30)</th><th>마지막 점검 학교(완료)</th><th className="num">이동 거리</th></tr></thead>
+        <tbody>
+          {[...days].sort((a, b) => a.date.localeCompare(b.date)).map((d) => (
+            <tr key={d.date}>
+              <td>{fmtMDw(d.date)}</td>
+              <td>{d.startHm} ~ {d.endHm}</td>
+              <td>{d.lastSchool ? <>{d.lastSchool} <span className="muted">{d.lastDoneHm}</span></> : <span className="muted">—</span>}</td>
+              <td className="num"><span className="act-km-bar"><i style={{ width: `${(d.km / max) * 100}%` }} /></span><b>{d.km.toFixed(1)} km</b></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   )
 }
